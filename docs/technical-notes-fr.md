@@ -26,7 +26,7 @@ Public : personnes qui installent CuRveR sur un serveur, vérifient ses calculs 
 | `R/web_modules.R` | modules Shiny Import, Conditions, Fenêtres |
 | `R/web_app.R` | composition de l’interface, Résultats, Export, cycle de vie du calcul |
 | `inst/help/guide-*.md` | guide affiché dans l’onglet Aide (copie identique de `docs/user-guide-*.md`, vérifiée par les tests) |
-| `inst/myapp/www/` | CSS, traduction FR/EN et infobulles côté navigateur |
+| `inst/myapp/www/` | CSS, traduction FR/EN et infobulles côté navigateur ; `search.js` : recherche dans toute l’application (Ctrl+F), surlignage par l’API CSS Custom Highlight, sans modifier le texte de la page |
 | `inst/extdata/` | jeux de démonstration ; générateurs dans `data-raw/` |
 
 Le calcul s’exécute dans un processus R séparé (`callr`), annulable, arrêté à la fermeture de la session. Les données importées restent dans la session ; rien n’est conservé sur disque après sa fermeture.
@@ -63,7 +63,7 @@ options(shiny.host = "127.0.0.1", shiny.port = 3839)
 shiny::runApp("inst/myapp", launch.browser = FALSE)
 ```
 
-puis `node tests/browser/advanced.cjs`, `experiments.cjs`, `help.cjs` et `modern.cjs`. Note : dans `modern.cjs`, l’étape des fenêtres saisies au clavier échoue aussi sur les versions antérieures dans l’environnement de développement ; elle est à réexaminer séparément.
+puis `node tests/browser/advanced.cjs`, `experiments.cjs`, `help.cjs`, `search.cjs` (recherche, interface anglaise sans français, unités) et `modern.cjs`. Note : dans `modern.cjs`, l’étape des fenêtres saisies au clavier échoue aussi sur les versions antérieures dans l’environnement de développement ; elle est à réexaminer séparément.
 
 ## Jeux de démonstration
 

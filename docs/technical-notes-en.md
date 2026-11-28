@@ -26,7 +26,7 @@ Audience: people who deploy CuRveR on a server, check its calculations or modify
 | `R/web_modules.R` | Shiny modules Import, Conditions, Time windows |
 | `R/web_app.R` | interface layout, Results, Export, computation lifecycle |
 | `inst/help/guide-*.md` | guide shown in the Help tab (identical copy of `docs/user-guide-*.md`, checked by tests) |
-| `inst/myapp/www/` | CSS, FR/EN translation and tooltips in the browser |
+| `inst/myapp/www/` | CSS, FR/EN translation and tooltips in the browser; `search.js`: app-wide search (Ctrl+F), highlighting through the CSS Custom Highlight API without modifying page text |
 | `inst/extdata/` | demo datasets; generators in `data-raw/` |
 
 Computation runs in a separate R process (`callr`), can be cancelled and stops when the session closes. Imported data stay in the session; nothing is kept on disk after it closes.
@@ -63,7 +63,7 @@ options(shiny.host = "127.0.0.1", shiny.port = 3839)
 shiny::runApp("inst/myapp", launch.browser = FALSE)
 ```
 
-then `node tests/browser/advanced.cjs`, `experiments.cjs`, `help.cjs` and `modern.cjs`. Note: in `modern.cjs`, the step with keyboard-entered windows also fails on earlier versions in the development environment; it needs a separate review.
+then `node tests/browser/advanced.cjs`, `experiments.cjs`, `help.cjs`, `search.cjs` (search, English interface without French, units) and `modern.cjs`. Note: in `modern.cjs`, the step with keyboard-entered windows also fails on earlier versions in the development environment; it needs a separate review.
 
 ## Demo datasets
 

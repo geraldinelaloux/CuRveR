@@ -168,7 +168,33 @@ web_verdict_text <- function(verdict, structured, language = "en") {
     richard = if (fr) "Richard nettement meilleur (ΔAICc < −10)." else "Richard clearly better (ΔAICc < −10).",
     equivalent = if (fr) "Modèles équivalents (|ΔAICc| ≤ 10)." else "Models equivalent (|ΔAICc| ≤ 10).",
     if (fr) "Comparaison impossible (trop peu de points)." else "Comparison not possible (too few points).")
-  if (isTRUE(structured)) paste(base, if (fr) "Résidus de Richard structurés (test des runs p < 0,01 et écart systématique > 5 % de l’amplitude)." else "Richard residuals are structured (runs test p < 0.01 and systematic deviation > 5% of amplitude).") else base
+  if (!isTRUE(structured)) return(base)
+  if (identical(verdict, "segmented"))
+    paste(base, if (fr) "Résidus de Richard structurés (test des runs p < 0,01 et écart systématique > 5 % de l’amplitude)." else "Richard residuals are structured (runs test p < 0.01 and systematic deviation > 5% of amplitude).")
+  else paste(base, if (fr) "Léger écart systématique (> 5 % de l’amplitude) : Richard reste utilisable." else "Slight systematic deviation (> 5% of amplitude): Richard remains usable.")
+}
+
+# Compact on-screen version of the comparison table (the export keeps every column).
+web_comparison_display <- function(cmp, language = "en") {
+  fr <- identical(language, "fr")
+  short <- function(v, structured) {
+    base <- switch(v, segmented = if (fr) "Segments meilleurs" else "Segments better",
+      richard = if (fr) "Richard meilleur" else "Richard better",
+      equivalent = if (fr) "\u00c9quivalents" else "Equivalent", if (fr) "Ind\u00e9termin\u00e9" else "Undetermined")
+    if (!isTRUE(structured)) base else if (v == "segmented") paste(base, if (fr) "\u00b7 r\u00e9sidus structur\u00e9s" else "\u00b7 structured residuals")
+    else paste(base, if (fr) "\u00b7 l\u00e9ger \u00e9cart" else "\u00b7 slight deviation")
+  }
+  pv <- function(x) ifelse(is.finite(x), format.pval(x, digits = 2, eps = 1e-4), "NA")
+  out <- data.frame(signal = cmp$signal, condition = cmp$condition,
+    verdict = mapply(short, cmp$verdict, cmp$richard_structured_residuals, USE.NAMES = FALSE),
+    delta_AICc = sprintf("%.1f", cmp$delta_AICc),
+    R2_richard = sprintf("%.3f", cmp$R2_richard), R2_segmented = sprintf("%.3f", cmp$R2_segmented),
+    runs_p_richard = pv(cmp$runs_p_richard), runs_p_segmented = pv(cmp$runs_p_segmented),
+    bias_richard = sprintf("%.1f", cmp$max_bias_percent_richard), bias_segmented = sprintf("%.1f", cmp$max_bias_percent_segmented),
+    breakpoints = cmp$breakpoints, n = cmp$n, check.names = FALSE)
+  names(out)[names(out) == "bias_richard"] <- "max_bias_%_richard"
+  names(out)[names(out) == "bias_segmented"] <- "max_bias_%_segmented"
+  out
 }
 
 # ---------------------------------------------------------------------------
@@ -354,8 +380,7 @@ web_segment_plot <- function(result, signal, conditions, language = "en", xlim =
     ggplot2::geom_line(data = cv, ggplot2::aes(y = segment_fit), linewidth = 1) +
     ggplot2::facet_wrap(~condition) +
     ggplot2::theme_minimal(base_size = 13) +
-    ggplot2::labs(x = if (fr) "Temps (in min)" else "Time (in min)",
-      y = if (scale == "log") (if (fr) "Signal corrigé (échelle log)" else "Corrected signal (log scale)") else (if (fr) "Signal corrigé" else "Corrected signal"),
+    ggplot2::labs(x = web_time_label(language), y = web_signal_label(signal, language, log = scale == "log"),
       color = "Condition") +
     ggplot2::coord_cartesian(xlim = xlim)
   if (nrow(br)) p <- p + ggplot2::geom_vline(data = br, ggplot2::aes(xintercept = start, color = condition), linetype = 2)
@@ -393,7 +418,8 @@ web_stats_plot <- function(stats, language = "en", metadata = NULL, facet = "") 
       shape = if (biological) 18 else 16) +
     ggplot2::theme_minimal(base_size = 13) +
     ggplot2::theme(legend.position = "none", axis.text.x = ggplot2::element_text(angle = 30, hjust = 1)) +
-    ggplot2::labs(x = NULL, y = paste(stats$method, "·", stats$parameter),
+    ggplot2::labs(x = NULL, y = paste0(stats$signal %||% "", if (!is.null(stats$signal)) " \u2014 " else "",
+        web_param_label(stats$method, stats$parameter, stats$scale %||% "linear", language = language)),
       caption = if (fr) paste0(if (biological) "Losanges : moyenne par expérience (n = expériences) · petits points : puits" else "Points : puits (réplicats techniques)",
         " · trait : moyenne · barres : IC ", 100 * stats$level, " % · étoiles : Welch vs ", stats$reference, " (Holm)")
         else paste0(if (biological) "Diamonds: mean per experiment (n = experiments) · small dots: wells" else "Dots: wells (technical replicates)",

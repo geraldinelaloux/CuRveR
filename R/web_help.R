@@ -178,3 +178,43 @@ web_load_demo <- function(name = c("single", "experiments")) {
   attr(data, "preset") <- list(groups = config$groups, blank = config$blank, correction = correction, demo = name)
   data
 }
+
+# Units shown next to every variable on plots and selectors. Signals have no
+# physical unit in a plate reader, hence "a.u."; time is always in minutes.
+web_param_unit <- function(method, parameter, scale = "linear", language = "en") {
+  unit <- web_param_unit_en(method, parameter, scale)
+  if (identical(language, "fr")) gsub("a.u.", "u.a.", unit, fixed = TRUE) else unit
+}
+
+web_param_unit_en <- function(method, parameter, scale = "linear") {
+  p <- sub("^phase[0-9]+_", "phase_", parameter)
+  rate <- if (identical(scale, "log")) "min⁻¹" else "a.u./min"
+  switch(paste(method, p, sep = "::"),
+    "Richard::p_max" = , "Richard::p_min" = "a.u.",
+    "Richard::r_max" = "a.u./min",
+    "Richard::s" = "min",
+    "Segmented::phase_start" = , "Segmented::phase_end" = , "Segmented::phase_duration" = ,
+    "Segmented::phase_doubling_time" = , "Segmented::phase_halving_time" = "min",
+    "Segmented::phase_slope" = , "Segmented::phase_slope_se" = rate,
+    "Derivative::max_rate" = , "Derivative::max_decline_rate" = "a.u./min",
+    "Derivative::peak_value" = , "Derivative::final_value" = "a.u.",
+    "Derivative::drop_from_peak_percent" = "%",
+    "Derivative::auc" = "a.u. × min",
+    "Derivative::mu_max" = "min⁻¹",
+    if (grepl("time", p)) "min" else "")
+}
+
+web_param_label <- function(method, parameter, scale = "linear", with_method = TRUE, language = "en") {
+  unit <- web_param_unit(method, parameter, scale, language)
+  base <- if (with_method) paste(method, "·", parameter) else parameter
+  if (nzchar(unit)) paste0(base, " (", unit, ")") else base
+}
+
+web_time_label <- function(language = "en") if (identical(language, "fr")) "Temps (min)" else "Time (min)"
+
+web_signal_label <- function(signal = NULL, language = "en", log = FALSE) {
+  fr <- identical(language, "fr")
+  base <- if (fr) "Signal corrigé" else "Corrected signal"
+  if (!is.null(signal) && nzchar(signal)) base <- paste(base, "—", signal)
+  paste0(base, if (log) (if (fr) " (u.a., échelle log)" else " (a.u., log scale)") else (if (fr) " (u.a.)" else " (a.u.)"))
+}

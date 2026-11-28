@@ -316,7 +316,7 @@ test_that("positive result view preserves negative measurements and fit values",
   expect_equal(r,original)
   signed<-ggplot2::ggplot_build(CuRveR:::web_plot(r,"OD","C",positive=FALSE))
   expect_lt(signed$layout$panel_params[[1]]$y.range[1],0)
-  expect_match(p$labels$x,"in min",fixed=TRUE)
+  expect_equal(p$labels$x,"Time (min)")
 })
 
 test_that("result tables export complete CSV, XLSX and paginated PDF files", {

@@ -75,15 +75,15 @@ web_derivative_plot <- function(result, signal, conditions, quantity = "derivati
   summary <- dplyr::summarise(dplyr::group_by(per_well, condition, Time), mean = mean(y, na.rm = TRUE),
     sd = stats::sd(y, na.rm = TRUE), .groups = "drop")
   label <- switch(quantity,
-    derivative = if (fr) "Dérivée du signal lissé (par min)" else "Derivative of smoothed signal (per min)",
-    specific_rate = if (fr) "Taux spécifique d ln(signal)/dt (par min)" else "Specific rate d ln(signal)/dt (per min)",
-    if (fr) "Signal lissé" else "Smoothed signal")
+    derivative = if (fr) paste(signal, "\u2014 dérivée du signal lissé (u.a./min)") else paste(signal, "\u2014 derivative of smoothed signal (a.u./min)"),
+    specific_rate = if (fr) paste(signal, "\u2014 taux spécifique d ln(signal)/dt (min\u207b\u00b9)") else paste(signal, "\u2014 specific rate d ln(signal)/dt (min\u207b\u00b9)"),
+    if (fr) paste(signal, "\u2014 signal lissé (u.a.)") else paste(signal, "\u2014 smoothed signal (a.u.)"))
   ggplot2::ggplot(summary, ggplot2::aes(Time, mean, color = condition, fill = condition)) +
     ggplot2::geom_hline(yintercept = 0, color = "grey60") +
     ggplot2::geom_line(data = per_well, ggplot2::aes(y = y, group = interaction(condition, well)), alpha = .25, na.rm = TRUE) +
     ggplot2::geom_ribbon(ggplot2::aes(ymin = mean - sd, ymax = mean + sd), alpha = .12, colour = NA, na.rm = TRUE) +
     ggplot2::geom_line(linewidth = 1, na.rm = TRUE) +
     ggplot2::theme_minimal(base_size = 13) +
-    ggplot2::labs(x = if (fr) "Temps (in min)" else "Time (in min)", y = label, color = "Condition", fill = "Condition") +
+    ggplot2::labs(x = web_time_label(language), y = label, color = "Condition", fill = "Condition") +
     ggplot2::coord_cartesian(xlim = xlim)
 }

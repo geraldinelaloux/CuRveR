@@ -46,3 +46,32 @@
 .help-markdown th{background:#eef3f8;color:#00284b}
 .help-markdown code{background:#eef3f8;padding:1px 5px;border-radius:4px;font-size:.9em}
 .help-markdown h1{font-size:1.9rem;font-weight:650;color:#00284b;margin:0 0 12px}
+/* In-app search */
+.curver-search-button{display:inline-flex;align-items:center;gap:8px;color:#fff;border:1px solid #ffffff66;border-radius:6px;padding:5px 10px;background:transparent}
+.curver-search-button:hover,.curver-search-button:focus-visible{background:#fff;color:#00284b;outline:none}
+.curver-search-button kbd{font-size:.7rem;background:#ffffff26;color:inherit;padding:1px 5px;border-radius:4px}
+.curver-search-panel{position:fixed;top:64px;right:16px;width:min(560px,calc(100vw - 32px));max-height:70vh;display:flex;flex-direction:column;background:#fff;border:1px solid #dce4ec;border-radius:10px;box-shadow:0 10px 32px #00284b40;z-index:2000;padding:10px}
+.curver-search-panel[hidden]{display:none}
+.curver-search-row{display:flex;align-items:center;gap:10px}
+.curver-search-count{font-size:.82rem;color:#53677c;white-space:nowrap}
+.curver-search-panel ul{list-style:none;margin:8px 0 0;padding:0;overflow:auto}
+.curver-search-panel li{padding:7px 10px;border-radius:6px;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.curver-search-panel li:hover,.curver-search-panel li.active{background:#eef3f8}
+.curver-search-where{font-size:.72rem;font-weight:650;color:#00284b;text-transform:uppercase;letter-spacing:.03em}
+.curver-search-snippet{font-size:.86rem;color:#25374a;line-height:1.4}
+.curver-search-snippet mark{background:#ffe08a;padding:0 1px}
+.curver-search-hint{font-size:.72rem;color:#7b8c9d;margin-top:6px;padding-top:6px;border-top:1px solid #eef3f8}
+::highlight(curver-search){background-color:#ffe08a99}
+::highlight(curver-current){background-color:#ff9f1c;color:#000}
+.curver-tip.curver-tip-hit{background:#ff9f1c;color:#000}
+.curver-search-flash{outline:3px solid #ff9f1c;outline-offset:2px}
+@media(max-width:991px){.curver-search-label,.curver-search-button kbd{display:none}}
+/* Result tables: compact rows, header kept visible while scrolling */
+.result-table{overflow:auto;max-height:460px;border:1px solid #e3e9ef;border-radius:8px;margin:6px 0 10px}
+.result-table table{margin:0;font-size:.84rem}
+.result-table th{position:sticky;top:0;z-index:1;background:#eef3f8;color:#00284b;white-space:nowrap;box-shadow:inset 0 -1px 0 #cfd9e3}
+.result-table td,.result-table th{padding:4px 9px!important;vertical-align:top;line-height:1.35}
+.result-table td{white-space:nowrap}
+.compact-table td:nth-child(3){font-weight:600;color:#00284b}
+.result-table h6{position:sticky;left:0;margin:10px 10px 4px;font-size:.85rem;color:#00284b;font-weight:650}
+.table-context{margin:8px 0 4px;padding:6px 10px;background:#f5f8fb;border-left:3px solid #00284b;border-radius:0 6px 6px 0;font-size:.88rem}

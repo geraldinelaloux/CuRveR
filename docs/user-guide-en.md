@@ -13,6 +13,10 @@ CuRveR turns microplate kinetics (OD, fluorescence, luminescence) into numerical
 
 To discover the tool without your own data, use **Import → Demo datasets** and follow the *Guided tours* section below.
 
+**Search.** The **Search** button at the top right (or **Ctrl+F**, **⌘F** on Mac) looks for a word in every tab at once, including this help, collapsed sections and the “?” tooltips, ignoring case and accents. Arrows to browse, Enter to open the result (the tab opens and the word is highlighted), Esc to close. A second Ctrl+F opens the browser’s usual search.
+
+**Units.** Time is always in minutes. A plate reader gives the signal no physical unit: plots and selectors show it in **a.u.** (arbitrary units), slopes in a.u./min and specific rates in min⁻¹, e.g. `Richard · s (min)`.
+
 ## Which analysis for which data?
 
 CuRveR always computes everything; the choice is **which parameters to read and test**.
@@ -98,7 +102,8 @@ Check the smoothing with *Derivative → Smoothed signal*. The lag is measured f
 For each condition, Richard and segments are evaluated **on the same points, in signal units**:
 
 - **ΔAICc = AICc(Richard) − AICc(segments)**: > 10, segments describe the curve clearly better; < −10, Richard is better; in between, they are equivalent (then prefer the simpler, Richard).
-- **Runs test**: when residuals keep the same sign for long stretches, the model misses a phase. The banner only warns when this test is significant (p < 0.01) **and** the systematic deviation exceeds 5% of the amplitude, to ignore negligible deviations on very clean data.
+- **Runs test**: when residuals keep the same sign for long stretches, the model misses a phase. Residuals are called structured when this test is significant (p < 0.01) **and** the systematic deviation exceeds 5% of the amplitude, to ignore negligible deviations on very clean data.
+- **Orange banner**: it only appears when segments are clearly better (ΔAICc > 10). When Richard remains the best model but its residuals are structured, the table only says *Richard better · slight deviation*: the curve is not perfectly sigmoid (e.g. a reporter whose expression starts after growth), but the parameters remain usable.
 - **R²**: indicative only; an R² of 0.97 can hide a missed phase.
 
 Richard is fitted with LAD: the Gaussian AICc is a **descriptive criterion**, not an exact likelihood.
@@ -146,7 +151,7 @@ The **Methods paragraph** is written from the settings actually used: number of 
 
 **Single plate (OD + GFP, four curve shapes).** Import → *Demo datasets* → *Single plate*. Conditions and blank are prefilled. Run the analysis.
 
-1. The orange banner flags *Diauxie*, *Lysis* and *Lysis_delayed*: Richard is unsuitable for them, not for *Sigmoid*.
+1. The orange banner flags *OD / Diauxie*, *Lysis* and *Lysis_delayed*: Richard is unsuitable for them, not for *Sigmoid*. In the model comparison, *GFP / Sigmoid* shows *Richard better · slight deviation*: GFP starts after growth, so its curve is slightly asymmetric.
 2. **Segments** view: three phases per condition; *Lysis_delayed* starts and ends its lysis later.
 3. **Statistics** view: parameter `Segmented · phase3_start`, reference *Lysis*: *Lysis_delayed* ends lysis about 260 min later.
 4. **Derivative** view: the steepest decline of *Lysis* is sharper than that of *Lysis_delayed*.

@@ -62,7 +62,7 @@ translations["Comparaisons"]="Comparisons";
 translations["Contre la référence"]="Against reference";
 translations["Toutes les paires"]="All pairs";
 translations["Comparaison des modèles (Richard vs segments)"]="Model comparison (Richard vs segments)";
-translations["ΔAICc = AICc(Richard) − AICc(segments) : > 10 favorise les segments, < −10 favorise Richard. Résidus structurés : test des runs p < 0,01 et écart systématique maximal (résidu moyen par temps) > 5 % de l’amplitude du signal, ce qui indique que le modèle rate une phase. Les deux modèles sont évalués sur les mêmes points, en unités du signal."]="ΔAICc = AICc(Richard) − AICc(segments): > 10 favours segments, < −10 favours Richard. Structured residuals: runs test p < 0.01 and largest systematic deviation (mean residual per time) > 5% of the signal amplitude, meaning the model misses a phase. Both models are evaluated on the same points, in signal units.";
+translations["ΔAICc = AICc(Richard) − AICc(segments) : > 10 favorise les segments, < −10 favorise Richard. Résidus structurés : test des runs p < 0,01 et écart systématique maximal (résidu moyen par temps) > 5 % de l’amplitude du signal, ce qui indique que le modèle rate une phase. Les deux modèles sont évalués sur les mêmes points, en unités du signal. « Léger écart » : Richard reste le meilleur modèle mais s’écarte de plus de 5 % ; ses paramètres restent utilisables. Toutes les colonnes sont dans l’export."]="ΔAICc = AICc(Richard) − AICc(segments): > 10 favours segments, < −10 favours Richard. Structured residuals: runs test p < 0.01 and largest systematic deviation (mean residual per time) > 5% of the signal amplitude, meaning the model misses a phase. Both models are evaluated on the same points, in signal units. “Slight deviation”: Richard remains the best model but deviates by more than 5%; its parameters remain usable. Every column is in the export.";
 translations["Phases de la régression segmentée"]="Segmented regression phases";
 translations["Statistiques entre conditions"]="Statistics between conditions";
 translations["n = nombre de puits. Des puits d’une même plaque sont des réplicats techniques : les tests décrivent alors la variabilité technique, pas la reproductibilité biologique. IC à 95 % (loi de Student), test de Welch, correction de Holm, g de Hedges."]="n = number of wells. Wells from one plate are technical replicates: tests then describe technical variability, not biological reproducibility. 95% CI (Student), Welch test, Holm correction, Hedges' g.";
@@ -92,6 +92,36 @@ translations["Afficher les valeurs corrigées négatives"]="Show negative correc
 translations["Enregistrer le graphique"]="Save plot";
 translations["Options de l’image"]="Image options";
 translations["Tableaux de résultats"]="Results tables";
+translations["Aucune"]="None";
+translations["Format non pris en charge."]="Unsupported format.";
+translations["Fichier vide ou séparateur incorrect."]="Empty file or wrong separator.";
+translations["Colonne temps absente de cette feuille."]="Time column missing from this sheet.";
+translations["Ne mélangez pas Excel et CSV : tous les fichiers doivent avoir le même format."]="Do not mix Excel and CSV: all files must have the same format.";
+translations["Choisissez un signal, une colonne temps et des mesures distinctes."]="Choose a signal, a time column and distinct measurement columns.";
+translations["Colonnes absentes du fichier."]="Columns missing from the file.";
+translations["Temps et mesures doivent être numériques. Vérifiez le séparateur et les décimales."]="Time and measurements must be numeric. Check the separator and decimal mark.";
+translations["Le temps contient des valeurs manquantes ou infinies."]="Time contains missing or infinite values.";
+translations["Le temps doit être trié dans l’ordre croissant."]="Time must be sorted in increasing order.";
+translations["Les mesures contiennent des valeurs manquantes ou infinies."]="Measurements contain missing or infinite values.";
+translations["La configuration doit contenir des conditions nommées et uniques."]="The configuration must contain named, unique conditions.";
+translations["Chaque condition doit définir replicates et blanks."]="Each condition must define replicates and blanks.";
+translations["Chaque condition nécessite des réplicats valides, distincts de ses blancs."]="Each condition needs valid replicates, distinct from its blanks.";
+translations["Fonction de coût inconnue."]="Unknown loss function.";
+translations["Fenêtres manquantes."]="Missing time windows.";
+translations["Résultats obsolètes : relancez l’analyse."]="Results are out of date: rerun the analysis.";
+translations["Rechercher"]="Search";
+translations["Résumé par condition"]="Summary by condition";
+translations["Test global"]="Global test";
+// Messages built in R with numbers or names: translated by pattern.
+const patterns=[
+ [/^(\d+) puits · (\d+) expérience\(s\) · conditions et réglages préremplis\.$/,"$1 wells · $2 experiment(s) · conditions and settings prefilled."],
+ [/^(\d+) expériences : (.*)$/,"$1 experiments: $2"],
+ [/^(\d+) conditions importées depuis le plan de plaque\.$/,"$1 conditions imported from the plate layout."],
+ [/^(.*) : au moins cinq temps distincts et un signal variable sont nécessaires\.$/,"$1: at least five distinct time points and a varying signal are required."],
+ [/^Lecture impossible : (.*)$/,"Cannot read file: $1"],
+ [/^(\d+) signal\(s\), (\d+) puits\.$/,"$1 signal(s), $2 wells."]
+];
+function english(fr){if(translations[fr])return translations[fr];for(const [re,en] of patterns)if(re.test(fr))return fr.replace(re,en);return null;}
 (()=>{
 let language='en';
 const original=new WeakMap();
@@ -103,17 +133,18 @@ function translate(){
  while(node=walker.nextNode()){
   if(node.parentElement.closest('script,style,textarea,td'))continue;
   const text=node.textContent.trim();
-  const count=text.match(/^(\d+) signal\(s\), (\d+) (puits|wells)\.$/);
-  if(count){const next=`${count[1]} signal(s), ${count[2]} ${language==='en'?'wells':'puits'}.`;if(text!==next)node.textContent=next;continue;}
-
   let fr=original.get(node);
-  if(!fr || (text!==fr && text!==translations[fr])){
-   if(translations[text]) fr=text;
+  if(!fr || (text!==fr && text!==english(fr))){
+   if(english(text)) fr=text;
    else {const entry=Object.entries(translations).find(([a,b])=>b===text);fr=entry?.[0];}
    if(fr)original.set(node,fr);
   }
-  if(fr){const next=language==='en'?translations[fr]:fr;if(text!==next)node.textContent=node.textContent.replace(text,next);}
+  if(fr){const next=language==='en'?english(fr):fr;if(text!==next)node.textContent=node.textContent.replace(text,next);}
  }
+ document.querySelectorAll('[placeholder]').forEach(el=>{if(el.closest('.curver-search-panel'))return;
+  if(el.dataset.phFr===undefined){const p=el.getAttribute('placeholder');const e=Object.entries(translations).find(([a,b])=>b===p);el.dataset.phFr=e?e[0]:p;}
+  const fr=el.dataset.phFr;const next=language==='en'?(english(fr)||fr):fr;if(el.getAttribute('placeholder')!==next)el.setAttribute('placeholder',next);
+ });
 }
 function start(){translate();document.addEventListener('change',e=>{if(e.target.id==='language')translate()});
  new MutationObserver(()=>{translate()}).observe(document.body,{childList:true,subtree:true,characterData:true});}

@@ -13,6 +13,10 @@ CuRveR transforme des cinétiques de microplaque (OD, fluorescence, luminescence
 
 Pour découvrir l’outil sans vos données, utilisez **Import → Jeux de démonstration** et suivez la section *Visites guidées* plus bas.
 
+**Rechercher.** Le bouton **Rechercher** en haut à droite (ou **Ctrl+F**, **⌘F** sur Mac) cherche un mot dans tous les onglets à la fois, y compris cette aide, les sections repliées et les infobulles « ? », sans tenir compte des majuscules ni des accents. Flèches pour parcourir, Entrée pour ouvrir le résultat (l’onglet s’ouvre et le mot est surligné), Échap pour fermer. Un second Ctrl+F ouvre la recherche habituelle du navigateur.
+
+**Unités.** Le temps est toujours en minutes. Un lecteur de plaque ne donne pas d’unité physique au signal : graphiques et sélecteurs l’indiquent en **u.a.** (unités arbitraires), les pentes en u.a./min et les taux spécifiques en min⁻¹, par exemple `Richard · s (min)`.
+
 ## Quelle analyse pour quelles données ?
 
 CuRveR calcule toujours tout ; le choix porte sur **quels paramètres lire et tester**.
@@ -98,7 +102,8 @@ Vérifiez le lissage avec la vue *Dérivée → Signal lissé*. Le lag est mesur
 Pour chaque condition, Richard et les segments sont évalués **sur les mêmes points, en unités du signal** :
 
 - **ΔAICc = AICc(Richard) − AICc(segments)** : > 10, les segments décrivent nettement mieux ; < −10, Richard est meilleur ; entre les deux, ils sont équivalents (préférez alors le plus simple, Richard).
-- **Test des runs** : si les résidus restent longtemps du même signe, le modèle rate une phase. Le bandeau n’alerte que si ce test est significatif (p < 0,01) **et** si l’écart systématique dépasse 5 % de l’amplitude, pour ignorer les écarts négligeables sur des données très propres.
+- **Test des runs** : si les résidus restent longtemps du même signe, le modèle rate une phase. Les résidus sont dits structurés si ce test est significatif (p < 0,01) **et** si l’écart systématique dépasse 5 % de l’amplitude, pour ignorer les écarts négligeables sur des données très propres.
+- **Bandeau orange** : il n’apparaît que si les segments sont nettement meilleurs (ΔAICc > 10). Si Richard reste le meilleur modèle mais que ses résidus sont structurés, le tableau indique seulement *Richard meilleur · léger écart* : la courbe n’est pas parfaitement sigmoïde (par exemple un rapporteur dont l’expression démarre après la croissance), mais les paramètres restent utilisables.
 - **R²** : indicatif seulement ; un R² de 0,97 peut cacher une phase manquée.
 
 Richard est ajusté en LAD : l’AICc gaussien est un **critère descriptif**, pas une vraisemblance exacte.
@@ -146,7 +151,7 @@ Le **paragraphe Méthodes** est rédigé à partir des réglages réellement uti
 
 **Plaque unique (OD + GFP, quatre formes de courbes).** Import → *Jeux de démonstration* → *Plaque unique*. Conditions et blanc sont préremplis. Lancez l’analyse.
 
-1. Le bandeau orange signale *Diauxie*, *Lysis* et *Lysis_delayed* : Richard est inadapté, *Sigmoid* ne l’est pas.
+1. Le bandeau orange signale *OD / Diauxie*, *Lysis* et *Lysis_delayed* : Richard est inadapté, *Sigmoid* ne l’est pas. Dans la comparaison des modèles, *GFP / Sigmoid* affiche *Richard meilleur · léger écart* : la GFP démarre après la croissance, sa courbe est un peu asymétrique.
 2. Vue **Segments** : trois phases par condition ; la lyse de *Lysis_delayed* commence et se termine plus tard.
 3. Vue **Statistiques** : paramètre `Segmented · phase3_start`, référence *Lysis* : *Lysis_delayed* finit sa lyse environ 260 min plus tard.
 4. Vue **Dérivée** : la plus forte baisse de *Lysis* est plus raide que celle de *Lysis_delayed*.

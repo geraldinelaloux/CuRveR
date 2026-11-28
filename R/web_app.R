@@ -1,6 +1,6 @@
 modern_ui <- function() bslib::page_navbar(
   title=shiny::tagList(shiny::div(style="display:inline-block;margin-right:14px",shiny::tags$select(id="language",class="shiny-input-select form-select",`aria-label`="Language / Langue",shiny::tags$option(value="en",selected="selected","EN"),shiny::tags$option(value="fr","FR"))),"CuRveR 2.1"),id="page",theme=bslib::bs_theme(version=5, bootswatch="flatly",primary="#00284B",success="#00284B",base_font="system-ui"),
-  header=shiny::tagList(shiny::tags$link(rel="stylesheet",href="curver/app.css"),shiny::tags$script(src="curver/language.js"),shiny::tags$style(shiny::HTML("body{background:#f3f6f8}.bslib-card{border:0;box-shadow:0 2px 12px #1232}.navbar{border-bottom:3px solid #00284B}.navbar .nav-link{color:#fff!important}.navbar .nav-link.active,.navbar .nav-link[aria-selected=true]{color:#00284B!important;background:#fff!important;border-radius:6px;font-weight:600}.navbar .nav-link:focus-visible{outline:2px solid #fff;outline-offset:3px}.shiny-output-error-validation{color:#9c3c19}.form-control{border-radius:6px}table{font-variant-numeric:tabular-nums}#conditions .shiny-options-group{display:flex;flex-wrap:wrap;gap:8px 18px}#conditions .form-check{margin:0}"))),
+  header=shiny::tagList(shiny::tags$link(rel="stylesheet",href="curver/app.css"),shiny::tags$script(src="curver/language.js"),shiny::tags$script(src="curver/search.js"),shiny::tags$style(shiny::HTML("body{background:#f3f6f8}.bslib-card{border:0;box-shadow:0 2px 12px #1232}.navbar{border-bottom:3px solid #00284B}.navbar .nav-link{color:#fff!important}.navbar .nav-link.active,.navbar .nav-link[aria-selected=true]{color:#00284B!important;background:#fff!important;border-radius:6px;font-weight:600}.navbar .nav-link:focus-visible{outline:2px solid #fff;outline-offset:3px}.shiny-output-error-validation{color:#9c3c19}.form-control{border-radius:6px}table{font-variant-numeric:tabular-nums}#conditions .shiny-options-group{display:flex;flex-wrap:wrap;gap:8px 18px}#conditions .form-check{margin:0}"))),
   sidebar=bslib::sidebar(title="Votre analyse",width=290,
     shiny::p("Import → Conditions → Fenêtres → Résultats"),
     shiny::textOutput("counts"),shiny::hr(),
@@ -55,13 +55,15 @@ modern_ui <- function() bslib::page_navbar(
       shiny::textOutput("negative_note"),
       shiny::uiOutput("model_alert"),
       shiny::tags$details(shiny::tags$summary("Comparaison des modèles (Richard vs segments)"),
-        shiny::div(style="overflow:auto;max-height:420px;",shiny::tableOutput("comparison")),
-        shiny::p(class="small text-muted","ΔAICc = AICc(Richard) − AICc(segments) : > 10 favorise les segments, < −10 favorise Richard. Résidus structurés : test des runs p < 0,01 et écart systématique maximal (résidu moyen par temps) > 5 % de l’amplitude du signal, ce qui indique que le modèle rate une phase. Les deux modèles sont évalués sur les mêmes points, en unités du signal.")),
+        shiny::div(class="result-table compact-table",shiny::tableOutput("comparison")),
+        shiny::p(class="small text-muted","ΔAICc = AICc(Richard) − AICc(segments) : > 10 favorise les segments, < −10 favorise Richard. Résidus structurés : test des runs p < 0,01 et écart systématique maximal (résidu moyen par temps) > 5 % de l’amplitude du signal, ce qui indique que le modèle rate une phase. Les deux modèles sont évalués sur les mêmes points, en unités du signal. « Léger écart » : Richard reste le meilleur modèle mais s’écarte de plus de 5 % ; ses paramètres restent utilisables. Toutes les colonnes sont dans l’export.")),
       shiny::tags$details(shiny::tags$summary("Phases de la régression segmentée"),
-        shiny::div(style="overflow:auto;max-height:420px;",shiny::tableOutput("phases"))),
+        shiny::uiOutput("phases_context"),shiny::div(class="result-table",shiny::tableOutput("phases"))),
       shiny::tags$details(shiny::tags$summary("Statistiques entre conditions"),
         shiny::p(class="small text-muted","Réplicats biologiques : les puits de chaque expérience (fichier) sont d’abord moyennés, n = nombre d’expériences. Réplicats techniques : n = nombre de puits ; sur une seule plaque, les tests ne décrivent que la variabilité technique. Auto choisit biologique dès qu’une condition a été mesurée dans au moins deux expériences. IC à 95 % (loi de Student), test de Welch, correction de Holm, g de Hedges."),
-        shiny::div(style="overflow:auto;max-height:420px;",shiny::tableOutput("stat_summary"),shiny::tableOutput("stat_global"),shiny::tableOutput("stat_tests"))),
+        shiny::uiOutput("stat_context"),
+        shiny::div(class="result-table",shiny::h6("Résumé par condition"),shiny::tableOutput("stat_summary"),
+          shiny::h6("Test global"),shiny::tableOutput("stat_global"),shiny::h6("Comparaisons"),shiny::tableOutput("stat_tests"))),
       shiny::tags$details(shiny::tags$summary("Valeurs résumées et qualité de l’ajustement"),
       shiny::div(style="overflow:auto;max-height:420px;",shiny::tableOutput("parameters"))),
       shiny::tags$details(shiny::tags$summary("Données complètes"),
@@ -86,7 +88,11 @@ modern_ui <- function() bslib::page_navbar(
         shiny::div(style="display:flex;gap:12px;flex-wrap:wrap;",
           shiny::downloadButton("methods_md","Télécharger (Markdown)"),
           shiny::downloadButton("methods_txt","Télécharger (texte)"))))),
-  bslib::nav_panel("Aide",bslib::card(fill=FALSE,bslib::card_body(fillable=FALSE,shiny::uiOutput("section_help"))))
+  bslib::nav_panel("Aide",bslib::card(fill=FALSE,bslib::card_body(fillable=FALSE,shiny::uiOutput("section_help")))),
+  bslib::nav_spacer(),
+  bslib::nav_item(shiny::tags$button(id="curver-search-button",type="button",class="btn btn-sm curver-search-button",`aria-label`="Search (Ctrl+F)",title="Search (Ctrl+F)",
+    shiny::HTML('<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10.3 10.3 15 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'),
+    shiny::span(class="curver-search-label","Rechercher"),shiny::tags$kbd("Ctrl F")))
 )
 
 modern_server <- function(input,output,session) {
@@ -100,6 +106,8 @@ modern_server <- function(input,output,session) {
     revision(shiny::isolate(revision())+1L)
   },ignoreNULL=FALSE)
   output$section_help<-shiny::renderUI(web_section_help(input$language %||% "en"))
+  # Rendered even while hidden, so the in-app search finds the guide from any tab.
+  shiny::outputOptions(output,"section_help",suspendWhenHidden=FALSE)
   output$correction_description<-shiny::renderUI(shiny::p(web_correction_text(attr(conditions(),"correction"),input$language %||% "en")))
   output$counts <- shiny::renderText({d<-data();if(is.null(d))"Aucune donnée" else paste(length(unique(d$signal)),if(identical(input$language,"fr")) "signaux ·" else "signals ·",length(unique(d$well)),if(identical(input$language,"fr")) "puits ·" else "wells ·",length(conditions()),"conditions",{p<-length(unique(web_well_plate(d$well)));if(p>1)paste("·",p,if(identical(input$language,"fr"))"expériences" else "experiments") else ""})})
   output$status <- shiny::renderText({paste(status(),if(!is.null(result()) && revision()!=completed())"Paramètres modifiés : relancez l’analyse avant export." else "")})
@@ -156,9 +164,7 @@ modern_server <- function(input,output,session) {
     if(input$plot_type=="segments")return(web_segment_plot(result(),input$signal,input$conditions,language,xlim))
     if(input$plot_type=="stats")return(web_stats_plot(stats(),language,result()$metadata,input$stat_facet %||% ""))
     if(input$plot_type=="derivative")return(web_derivative_plot(result(),input$signal,input$conditions,input$deriv_quantity %||% "derivative",language,xlim))
-    p<-web_plot(result(),input$signal,input$conditions,input$plot_type,input$features,input$metric,positive=!isTRUE(input$show_negative),xlim=xlim)
-    if(input$plot_type!="metrics") p<-p+ggplot2::labs(x=if(identical(input$language,"fr")) "Temps (in min)" else "Time (in min)",y=if(identical(input$language,"fr")) "Signal corrigé" else "Corrected signal",color="Condition",fill="Condition")
-    p
+    web_plot(result(),input$signal,input$conditions,input$plot_type,input$features,input$metric,positive=!isTRUE(input$show_negative),xlim=xlim,language=language)
   })
   output$negative_note<-shiny::renderText({
     shiny::req(result(),input$signal)
@@ -180,32 +186,46 @@ modern_server <- function(input,output,session) {
   shiny::observeEvent(list(result(),input$signal),{
     shiny::req(result(),input$signal);w<-result()$wells;shiny::req(!is.null(w))
     w<-unique(w[w$signal==input$signal,c("method","parameter")])
-    choices<-stats::setNames(paste(w$method,w$parameter,sep="::"),paste(w$method,"·",w$parameter))
+    scale<-result()$settings$segments$scales[[input$signal]] %||% "linear"
+    choices<-stats::setNames(paste(w$method,w$parameter,sep="::"),mapply(web_param_label,w$method,w$parameter,MoreArgs=list(scale=scale,language=input$language %||% "en")))
     current<-shiny::isolate(input$stat_param)
     shiny::updateSelectInput(session,"stat_param",choices=choices,selected=if(!is.null(current) && current %in% choices) current else choices[1])
   })
   stats<-shiny::reactive({
     shiny::req(result(),input$signal,input$stat_param);key<-strsplit(input$stat_param,"::",fixed=TRUE)[[1]]
     w<-result()$wells;w<-w[w$condition %in% input$conditions,]
-    web_parameter_stats(w,input$signal,key[1],key[2],input$stat_reference,input$stat_mode %||% "reference",replicates=input$stat_level %||% "auto")
+    st<-web_parameter_stats(w,input$signal,key[1],key[2],input$stat_reference,input$stat_mode %||% "reference",replicates=input$stat_level %||% "auto")
+    st$scale<-result()$settings$segments$scales[[input$signal]] %||% "linear";st
   })
-  output$stat_summary<-shiny::renderTable({shiny::req(result()$wells);stats()$summary},digits=5,caption="Résumé par condition / Summary by condition",caption.placement="top")
-  output$stat_global<-shiny::renderTable({shiny::req(result()$wells);g<-stats()$global;shiny::req(nrow(g));g},digits=5,caption="Test global / Global test",caption.placement="top")
-  output$stat_tests<-shiny::renderTable({shiny::req(result()$wells);t<-stats()$tests;shiny::req(nrow(t));t},digits=5,caption="Comparaisons / Comparisons",caption.placement="top")
+  fr<-function()identical(input$language,"fr")
+  output$stat_context<-shiny::renderUI({
+    shiny::req(result()$wells,input$stat_param);st<-stats()
+    level<-if(identical(st$replicates,"biological"))(if(fr())"réplicats biologiques (n = expériences)" else "biological replicates (n = experiments)") else (if(fr())"réplicats techniques (n = puits)" else "technical replicates (n = wells)")
+    shiny::div(class="table-context",shiny::strong(if(fr())"Signal : " else "Signal: "),st$signal," · ",
+      shiny::strong(if(fr())"Paramètre : " else "Parameter: "),web_param_label(st$method,st$parameter,st$scale,language=input$language %||% "en")," · ",level,
+      if(length(input$conditions)<length(unique(result()$data$condition)))paste0(" · ",length(input$conditions)," conditions"))
+  })
+  output$stat_summary<-shiny::renderTable({shiny::req(result()$wells);stats()$summary},digits=5)
+  output$stat_global<-shiny::renderTable({shiny::req(result()$wells);g<-stats()$global;shiny::req(nrow(g));g},digits=5)
+  output$stat_tests<-shiny::renderTable({shiny::req(result()$wells);t<-stats()$tests;shiny::req(nrow(t));t},digits=5)
   output$comparison<-shiny::renderTable({
-    shiny::req(result()$comparison);cmp<-result()$comparison
-    cmp$verdict<-mapply(web_verdict_text,cmp$verdict,cmp$richard_structured_residuals,MoreArgs=list(language=input$language %||% "en"))
-    cmp},digits=4)
+    shiny::req(result()$comparison);web_comparison_display(result()$comparison,input$language %||% "en")})
+  output$phases_context<-shiny::renderUI({shiny::req(result()$segments,input$signal)
+    scale<-result()$settings$segments$scales[[input$signal]] %||% "log"
+    shiny::div(class="table-context",shiny::strong(if(fr())"Signal : " else "Signal: "),input$signal," · ",
+      if(fr())paste0("échelle ",if(scale=="log")"log : pentes en min⁻¹" else "linéaire : pentes en u.a./min"," · temps en min · « pooled » = ajustement sur tous les puits de la condition")
+      else paste0(if(scale=="log")"log scale: slopes in min⁻¹" else "linear scale: slopes in a.u./min"," · times in min · “pooled” = fit on all wells of the condition"))})
   output$phases<-shiny::renderTable({shiny::req(result()$segments);p<-result()$segments$phases;p[p$signal==input$signal,]},digits=5)
   output$model_alert<-shiny::renderUI({
     shiny::req(result()$comparison);cmp<-result()$comparison
-    bad<-cmp[cmp$verdict=="segmented" | cmp$richard_structured_residuals,]
-    if(!nrow(bad))return(NULL)
     fr<-identical(input$language,"fr")
-    shiny::div(class="alert alert-warning",style="margin-top:12px;",
-      shiny::strong(if(fr)"Richard est peut-être inadapté pour : " else "Richard may be inappropriate for: "),
-      paste(unique(paste(bad$signal,bad$condition,sep=" / ")),collapse=", "),
-      shiny::br(),if(fr)"Consultez la vue Segments et la comparaison des modèles." else "Check the Segments view and the model comparison.")
+    label<-function(x)paste(unique(paste(x$signal,x$condition,sep=" / ")),collapse=", ")
+    # Alert only when segments clearly beat Richard. When Richard remains the best
+    # model, a slight systematic deviation is reported in the comparison table only.
+    bad<-cmp[cmp$verdict=="segmented",]
+    if(nrow(bad))shiny::div(class="alert alert-warning",style="margin-top:12px;",
+        shiny::strong(if(fr)"Richard décrit mal : " else "Richard describes poorly: "),label(bad),
+        shiny::br(),if(fr)"Les segments sont nettement meilleurs (ΔAICc > 10) : consultez la vue Segments et la comparaison des modèles." else "Segments are clearly better (ΔAICc > 10): check the Segments view and the model comparison.")
   })
   output$performance<-shiny::renderTable({shiny::req(result());result()$performance},digits=4)
   output$data<-shiny::renderTable({shiny::req(result());web_data_page(result()$data,input$data_page,input$data_size)})

@@ -78,3 +78,33 @@ test_that("Methods text reflects the settings actually used, in both languages",
   for (i in seq_len(nrow(keys))) for (lang in c("fr", "en"))
     expect_true(nzchar(CuRveR:::web_parameter_definition(keys$method[i], keys$parameter[i], lang)), info = paste(keys[i, ], lang))
 })
+
+test_that("every produced parameter has a unit, in both languages", {
+  expect_equal(CuRveR:::web_param_label("Richard", "s"), "Richard · s (min)")
+  expect_equal(CuRveR:::web_param_label("Richard", "r_max", language = "fr"), "Richard · r_max (u.a./min)")
+  expect_equal(CuRveR:::web_param_unit("Segmented", "phase2_slope", "log"), "min⁻¹")
+  expect_equal(CuRveR:::web_param_unit("Segmented", "phase2_slope", "linear"), "a.u./min")
+  expect_equal(CuRveR:::web_param_unit("Derivative", "lag_time"), "min")
+  expect_equal(CuRveR:::web_param_unit("Derivative", "mu_max"), "min⁻¹")
+  params <- list(Richard = c("p_max", "p_min", "r_max", "s"),
+    Segmented = c("phase1_slope", "phase2_start", "phase2_doubling_time", "phase3_halving_time"),
+    Derivative = c("max_rate", "time_max_rate", "max_decline_rate", "time_max_decline", "peak_value", "time_peak",
+      "final_value", "drop_from_peak_percent", "auc", "mu_max", "time_mu_max", "doubling_time", "lag_time"))
+  for (m in names(params)) for (p in params[[m]]) expect_true(nzchar(CuRveR:::web_param_unit(m, p)), info = paste(m, p))
+  expect_equal(CuRveR:::web_time_label("en"), "Time (min)")
+  expect_match(CuRveR:::web_signal_label("GFP", "en", log = TRUE), "GFP \\(a.u., log scale\\)")
+})
+
+test_that("model comparison shows a compact verdict and only alerts when segments win", {
+  cmp <- data.frame(signal = c("OD", "GFP"), condition = c("Lysis", "Sigmoid"), n = 100, breakpoints = 2,
+    AICc_richard = c(0, 0), AICc_segmented = c(-500, 20), delta_AICc = c(500, -20), R2_richard = .9, R2_segmented = .99,
+    runs_p_richard = c(1e-20, 1e-6), runs_p_segmented = .5, max_bias_percent_richard = c(60, 6),
+    max_bias_percent_segmented = 2, richard_structured_residuals = c(TRUE, TRUE), excluded_nonpositive = 0,
+    verdict = c("segmented", "richard"))
+  d <- CuRveR:::web_comparison_display(cmp, "en")
+  expect_equal(names(d)[1:3], c("signal", "condition", "verdict"))
+  expect_equal(d$verdict, c("Segments better · structured residuals", "Richard better · slight deviation"))
+  expect_equal(d$runs_p_richard[1], "<1e-04")
+  expect_match(CuRveR:::web_verdict_text("richard", TRUE, "en"), "remains usable")
+  expect_false(grepl("structured", CuRveR:::web_verdict_text("richard", TRUE, "en")))
+})
