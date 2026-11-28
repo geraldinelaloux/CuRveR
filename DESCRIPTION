@@ -1,7 +1,7 @@
 Package: CuRveR
 Type: Package
 Title: Analysis of growth and kill curves
-Version: 0.1.0
+Version: 2.1.0
 Author: Who wrote it
 Maintainer: The package maintainer <yourself@somewhere.net>
 Description: More about what it does (maybe more than one line)
@@ -39,6 +39,7 @@ Imports:
     shiny,
     sf,
     segmented,
+    commonmark,
     tibble,
     gtools,
     shinyFiles,
@@ -62,6 +63,8 @@ Collate:
     'web_analysis.R'
     'web_correction.R'
     'web_derivative.R'
+    'web_methods.R'
+    'web_help.R'
     'web_advanced.R'
     'web_modules.R'
     'web_app.R'

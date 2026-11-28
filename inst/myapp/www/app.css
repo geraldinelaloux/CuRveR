@@ -26,3 +26,23 @@
 .help-documentation{margin-top:28px;padding:22px 24px;border-left:4px solid #00284b;border-radius:0 8px 8px 0;background:#f5f8fb}
 .help-documentation h3{font-size:1.15rem;margin-bottom:12px}
 @media(max-width:600px){.help-markdown{padding:12px 4px}.plot-save-panel{padding:12px}.plot-save-dimensions{grid-template-columns:1fr}}
+/* Contextual help: "?" marks open a bilingual tooltip on hover or keyboard focus. */
+.curver-tip{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:6px;border-radius:50%;background:#e3ebf3;color:#00284b;font-size:11px;font-weight:700;line-height:1;cursor:help;vertical-align:middle;user-select:none;flex-shrink:0}
+.curver-tip:hover,.curver-tip:focus-visible{background:#00284b;color:#fff;outline:none}
+.curver-tooltip .tooltip-inner{max-width:340px;text-align:left;background:#00284b;font-size:.82rem;line-height:1.45;padding:8px 11px}
+.curver-tooltip.bs-tooltip-top .tooltip-arrow::before{border-top-color:#00284b}
+.curver-tooltip.bs-tooltip-bottom .tooltip-arrow::before{border-bottom-color:#00284b}
+.demo-panel{margin:0 0 20px;padding:14px 16px;background:#f5f8fb;border:1px dashed #9db3c8;border-radius:10px}
+.demo-buttons{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 4px}
+.param-definition{margin:4px 0 12px;padding:8px 12px;border-left:3px solid #00284b;background:#f5f8fb;border-radius:0 6px 6px 0;font-size:.92rem}
+.methods-preview{max-width:900px;padding:6px 4px 12px;line-height:1.7;color:#25374a}
+.methods-preview h3{font-size:1.25rem;color:#00284b;font-weight:650}
+.methods-preview h4{font-size:1rem;color:#00284b;font-weight:650;margin-top:18px}
+.methods-preview .methods-note{font-style:italic;color:#7a4b00;background:#fff6e5;padding:8px 12px;border-radius:6px}
+.help-markdown section h2{font-size:1.45rem;font-weight:650;color:#00284b;margin:0 0 16px}
+.help-markdown section h3{font-size:1.15rem;margin:22px 0 10px}
+.help-markdown table{border-collapse:collapse;width:100%;margin:8px 0 20px;font-size:.92rem;line-height:1.5}
+.help-markdown th,.help-markdown td{border:1px solid #dce4ec;padding:7px 9px;vertical-align:top;text-align:left}
+.help-markdown th{background:#eef3f8;color:#00284b}
+.help-markdown code{background:#eef3f8;padding:1px 5px;border-radius:4px;font-size:.9em}
+.help-markdown h1{font-size:1.9rem;font-weight:650;color:#00284b;margin:0 0 12px}

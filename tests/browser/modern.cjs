@@ -101,7 +101,7 @@ for(const format of ['xlsx','pdf'])for(const table of ['params','csv']){
 if(await page.locator('#quality,#settings').count())throw Error('Obsolete exports');
 await page.locator('.navbar a[data-value="Aide"]').click();
 await page.locator('#section_help section').first().waitFor();
-if(await page.locator('#section_help section').count()!==6)throw Error('Incomplete help');
-if(!await page.locator('.navbar-brand').innerText().then(t=>t.includes('CuRveR 2.0')))throw Error('Missing 2.0 branding');
-await page.screenshot({path:path.join(directory,'app.png'),fullPage:true});await b.close();if(errors.length)process.exitCode=1;
+if(await page.locator('#section_help section').count()<10)throw Error('Incomplete help');
+if(!await page.locator('.navbar-brand').innerText().then(t=>t.includes('CuRveR 2.1')))throw Error('Missing 2.1 branding');
+await page.screenshot({path:path.join(directory,'app.png'),fullPage:true});await b.close();if(errors.length){console.error(errors.join("\n"));process.exitCode=1;}
 })().catch(e=>{console.error(e);process.exit(1)});

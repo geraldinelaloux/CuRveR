@@ -1,13 +1,20 @@
 web_import_ui <- function(id) {
   ns <- shiny::NS(id)
-  shiny::tagList(shiny::fileInput(ns("files"),"Importer des fichiers",multiple=TRUE,accept=c(".csv",".tsv",".txt",".xls",".xlsx")),
+  shiny::tagList(
+    shiny::div(class="demo-panel",
+      shiny::strong(web_label("Jeux de démonstration","demo")),
+      shiny::div(class="demo-buttons",
+        shiny::actionButton(ns("demo_single"),"Plaque unique : 4 formes de courbes (OD + GFP)",class="btn-outline-primary btn-sm"),
+        shiny::actionButton(ns("demo_experiments"),"Trois expériences : sauvage / GFP, 3 doses",class="btn-outline-primary btn-sm")),
+      shiny::helpText("Les conditions et réglages sont préremplis. Suivez ensuite la visite guidée dans l’onglet Aide.")),
+    shiny::fileInput(ns("files"),web_label("Importer des fichiers","import_file"),multiple=TRUE,accept=c(".csv",".tsv",".txt",".xls",".xlsx")),
     shiny::selectInput(ns("file"),"Fichier à analyser",choices=NULL),
     shiny::conditionalPanel("output.excel === 'true'",ns=ns,
-      shiny::selectInput(ns("od"),"Feuille OD",NULL),
-      shiny::selectInput(ns("mch"),"Feuille de signal facultative",choices=c("Aucun"=""),selectize=FALSE)),
-    shiny::selectInput(ns("time"),"Colonne temps",choices=NULL),
+      shiny::selectInput(ns("od"),web_label("Feuille OD","import_od"),NULL),
+      shiny::selectInput(ns("mch"),web_label("Feuille de signal facultative","import_signal"),choices=c("Aucun"=""),selectize=FALSE)),
+    shiny::selectInput(ns("time"),web_label("Colonne temps","import_time"),choices=NULL),
     shiny::helpText("Les puits sont détectés automatiquement, sans les colonnes de température. Les temps Excel sont exprimés en minutes écoulées depuis la première mesure de chaque feuille."),
-    shiny::checkboxInput(ns("multi"),"Importer tous les fichiers chargés comme expériences indépendantes (réplicats biologiques)",FALSE),
+    shiny::checkboxInput(ns("multi"),web_label("Importer tous les fichiers chargés comme expériences indépendantes (réplicats biologiques)","import_multi"),FALSE),
     shiny::helpText("Chaque fichier devient une plaque : ses puits sont nommés « fichier:puits » (ex. Exp2:C3). Les fichiers doivent avoir la même colonne temps et les mêmes noms de feuilles. Les mêmes positions sur chaque plaque forment une condition."),
     shiny::actionButton(ns("pair"),"Importer les données",class="btn-primary"),
     shiny::actionButton(ns("reset"),"Nouvelle analyse"),shiny::textOutput(ns("status")),
@@ -122,6 +129,14 @@ web_import_server <- function(id) shiny::moduleServer(id,function(input,output,s
       shiny.silent.error=function(e) NULL,
       error=function(e) shiny::showNotification(conditionMessage(e),type="error",duration=NULL))
   })
+  load_demo <- function(name){
+    tryCatch({
+      d <- web_load_demo(name);data(d)
+      shiny::showNotification(paste(length(unique(d$well)),"puits ·",length(unique(web_well_plate(d$well))),"expérience(s) · conditions et réglages préremplis."))
+    },error=function(e)shiny::showNotification(conditionMessage(e),type="error",duration=NULL))
+  }
+  shiny::observeEvent(input$demo_single,load_demo("single"))
+  shiny::observeEvent(input$demo_experiments,load_demo("experiments"))
   shiny::observeEvent(input$reset,data(NULL))
   output$status <- shiny::renderText(if(is.null(data())) "Aucun signal ajouté." else paste(length(unique(data()$signal)),"signal(s),",length(unique(data()$well)),"puits."))
   data
@@ -133,24 +148,27 @@ web_conditions_ui <- function(id) {
   ns <- shiny::NS(id)
   bslib::layout_columns(col_widths=c(3,9),
     bslib::card(
-      shiny::radioButtons(ns("replicate_count"),"Nombre de réplicats techniques",
+      shiny::radioButtons(ns("replicate_count"),web_label("Nombre de réplicats techniques","cond_replicates"),
         choices=web_replicate_counts,selected=3,inline=TRUE),
       shiny::helpText("Changer ce nombre recrée les groupes par ligne et conserve le groupe blanc sélectionné."),
-      shiny::selectInput(ns("global_blank"),"Groupe blanc commun",choices=c("Aucun"="")),
+      shiny::selectInput(ns("global_blank"),web_label("Groupe blanc commun","cond_blank_group"),choices=c("Aucun"="")),
       shiny::helpText("Le groupe blanc est exclu des ajustements. Sa moyenne est soustraite à chaque condition pour chaque signal."),
-      shiny::radioButtons(ns("blank_mode"),"Correction du blanc",c("Moyenne du blanc (historique)"="mean","Point par point (même temps)"="timepoint","Minimum de chaque courbe"="min_curve","Aucune"="none"),selected="mean"),
+      shiny::radioButtons(ns("blank_mode"),"Correction du blanc",
+        choiceNames=list(web_label("Moyenne du blanc (historique)","blank_mean"),web_label("Point par point (même temps)","blank_timepoint"),
+          web_label("Minimum de chaque courbe","blank_min"),web_label("Aucune","blank_none")),
+        choiceValues=c("mean","timepoint","min_curve","none"),selected="mean"),
       shiny::helpText("Point par point : utile si le blanc dérive (condensation, évaporation, fluorescence du milieu). Minimum de chaque courbe : ne nécessite pas de puits blanc. Avec plusieurs expériences, le blanc est calculé plaque par plaque."),
-      shiny::selectizeInput(ns("reference"),"Souche(s) de référence pour la fluorescence",choices=NULL,multiple=TRUE),
-      shiny::selectInput(ns("match"),"Apparier la référence par",choices=c("Aucun"="")),
+      shiny::selectizeInput(ns("reference"),web_label("Souche(s) de référence pour la fluorescence","cond_reference"),choices=NULL,multiple=TRUE),
+      shiny::selectInput(ns("match"),web_label("Apparier la référence par","cond_match"),choices=c("Aucun"="")),
       shiny::helpText("La référence (ex. souche parentale non fluorescente) est soustraite point par point des signaux autres que l’OD, après le blanc, plaque par plaque. Avec un appariement, chaque condition utilise la référence ayant la même valeur de métadonnée (ex. même traitement).")),
     shiny::tagList(shiny::selectInput(ns("selected"),"Condition",NULL),shiny::textInput(ns("name"),"Nom",""),
     shiny::selectizeInput(ns("reps"),"Réplicats",NULL,multiple=TRUE),
-    shiny::textInput(ns("meta"),"Métadonnées (clé=valeur ; …)","",placeholder="strain=wt; treatment_mM=25"),
+    shiny::textInput(ns("meta"),web_label("Métadonnées (clé=valeur ; …)","cond_meta"),"",placeholder="strain=wt; treatment_mM=25"),
     shiny::helpText("Renommez le groupe et ajustez ses puits, puis enregistrez. Un puits ajouté est déplacé depuis son ancien groupe."),
     shiny::actionButton(ns("save"),"Enregistrer / renommer",class="btn-primary"),shiny::actionButton(ns("new"),"Nouvelle condition"),
     shiny::actionButton(ns("delete"),"Supprimer"),
     shiny::div(style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;margin-top:12px;",
-      shiny::fileInput(ns("layout"),"Importer un plan de plaque (CSV)",accept=".csv"),
+      shiny::fileInput(ns("layout"),web_label("Importer un plan de plaque (CSV)","cond_layout"),accept=".csv"),
       shiny::downloadButton(ns("layout_template"),"Modèle de plan de plaque (CSV)")),
     shiny::helpText("Plan de plaque : colonnes well et condition, plate facultative, toute autre colonne devient une métadonnée (strain, traitement…). Sans colonne plate, une position s’applique à toutes les expériences. Une condition nommée Blank devient le blanc commun."),
     shiny::fileInput(ns("yaml"),"Importer une configuration YAML",accept=c(".yml",".yaml")),
@@ -161,11 +179,12 @@ web_conditions_server <- function(id,data) shiny::moduleServer(id,function(input
   blank_name <- shiny::reactiveVal("")
   selection <- shiny::reactiveVal("")
   replicate_count <- shiny::reactiveVal(3L)
+  preset_reference <- shiny::reactiveVal(NULL); preset_match <- shiny::reactiveVal(NULL)
   effective <- shiny::reactive({
     blank <- conditions()[[blank_name()]]
     out <- web_apply_global_blank(conditions(),blank$replicates %||% character())
     attr(out,"correction") <- list(mode=input$blank_mode %||% "mean",
-      reference=intersect(input$reference %||% character(),names(out)),match=input$match %||% "")
+      reference=intersect(preset_reference() %||% input$reference %||% character(),names(out)),match=preset_match() %||% input$match %||% "")
     out
   })
   replace_groups <- function(groups,blank="") {
@@ -175,7 +194,13 @@ web_conditions_server <- function(id,data) shiny::moduleServer(id,function(input
   }
   shiny::observeEvent(data(),{
     wells <- unique(data()$well)
-    replace_groups(web_default_conditions(wells,replicate_count()))
+    preset <- attr(data(),"preset")
+    if (!is.null(preset)) {
+      # Demo datasets: conditions, blank and correction are prefilled.
+      shiny::updateRadioButtons(session,"blank_mode",selected=preset$correction$mode %||% "mean")
+      preset_reference(preset$correction$reference %||% character());preset_match(preset$correction$match %||% "")
+      replace_groups(preset$groups,preset$blank)
+    } else replace_groups(web_default_conditions(wells,replicate_count()))
     shiny::updateSelectizeInput(session,"reps",choices=wells)
   },ignoreNULL=FALSE,priority=1)
   shiny::observeEvent(input$replicate_count,{
@@ -204,11 +229,15 @@ web_conditions_server <- function(id,data) shiny::moduleServer(id,function(input
     shiny::updateSelectizeInput(session,"reps",selected=group$replicates %||% character())
     shiny::updateTextInput(session,"meta",value=web_format_metadata(group$metadata))
     candidates<-setdiff(names,blank_name())
-    shiny::updateSelectizeInput(session,"reference",choices=candidates,selected=intersect(shiny::isolate(input$reference),candidates))
+    wanted<-shiny::isolate(preset_reference()) %||% shiny::isolate(input$reference)
+    shiny::updateSelectizeInput(session,"reference",choices=candidates,selected=intersect(wanted,candidates))
     keys<-unique(unlist(lapply(conditions(),function(g)names(g$metadata))))
-    current<-shiny::isolate(input$match)
+    current<-shiny::isolate(preset_match()) %||% shiny::isolate(input$match)
     shiny::updateSelectInput(session,"match",choices=c("Aucun"="",stats::setNames(keys,keys)),selected=if(!is.null(current)&&current %in% keys)current else "")
   })
+  # Presets are kept until the browser confirms them, so a re-render cannot erase them.
+  shiny::observeEvent(input$reference,{if(setequal(input$reference %||% character(),preset_reference() %||% "\u0001"))preset_reference(NULL)},ignoreNULL=FALSE)
+  shiny::observeEvent(input$match,{if(identical(input$match,preset_match()))preset_match(NULL)})
   shiny::observeEvent(input$global_blank,{
     if(input$global_blank=="" || input$global_blank %in% names(conditions())) blank_name(input$global_blank)
   })
@@ -271,8 +300,8 @@ web_windows_ui <- function(id) {
   shiny::div(style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;",
     shiny::div(style="flex:1 1 240px;min-width:220px;",
       shiny::selectInput(ns("signal"),"Signal",NULL),shiny::selectInput(ns("well"),"Puits",NULL),
-      shiny::checkboxInput(ns("all"),"Appliquer à tous les puits et signaux",FALSE),
-      shiny::numericInput(ns("left"),"Début",0),shiny::numericInput(ns("right"),"Fin",24),
+      shiny::checkboxInput(ns("all"),web_label("Appliquer à tous les puits et signaux","win_all"),FALSE),
+      shiny::numericInput(ns("left"),web_label("Début","win_bounds"),0),shiny::numericInput(ns("right"),"Fin",24),
       shiny::helpText("La sélection graphique et les bornes saisies sont enregistrées automatiquement. Cocher la case applique immédiatement la fenêtre affichée à tous les puits et signaux.")),
     shiny::div(style="flex:3 1 400px;min-width:280px;height:500px;min-height:500px;",
       shiny::plotOutput(ns("plot"),height="500px",fill=FALSE,

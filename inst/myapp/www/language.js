@@ -1,5 +1,14 @@
 const translations={"Analyse scientifique": "Scientific analysis", "Votre analyse": "Your analysis", "Import → Conditions → Fenêtres → Résultats": "Import → Conditions → Windows → Results", "Fonction de coût": "Loss function", "Graine reproductible": "Random seed", "Modèle : Richard · Optimisation : évolution différentielle": "Model: Richard · Optimizer: differential evolution", "Lancer l’analyse": "Run analysis", "Annuler": "Cancel", "Le temps conserve l’unité du fichier. Les blancs sont soustraits selon le calcul historique.": "Excel times are converted to minutes. Blanks are subtracted using the historical calculation.", "Fichiers et préparation": "Files and preparation", "Aperçu": "Overview", "Exporter l’aperçu PDF": "Download overview PDF", "Réplicats et blancs": "Replicates and blanks", "Fenêtres": "Time windows", "Sélectionnez une zone du graphique ou saisissez ses bornes": "Select a region on the graph or enter its limits", "Résultats": "Results", "Courbes": "Curves", "Vue": "View", "Paramètres": "Parameters", "Paramètre": "Parameter", "Afficher": "Show", "Ajustement": "Fit", "Moyenne": "Mean", "Écart-type (halo)": "Standard deviation (ribbon)", "Écart-type (barres)": "Standard deviation (bars)", "Zoom sur la zone sélectionnée": "Zoom to selected region", "Qualité": "Quality", "Données": "Data", "Aperçu limité aux 200 premières lignes ; export complet disponible.": "Preview limited to the first 200 rows; full export available.", "Résultats et reproductibilité": "Results and reproducibility", "Données CSV": "Data CSV", "Paramètres CSV": "Parameters CSV", "Qualité CSV": "Quality CSV", "Configuration YAML": "Settings YAML", "Format de figure": "Figure format", "Largeur (cm)": "Width (cm)", "Hauteur (cm)": "Height (cm)", "Résolution (dpi)": "Resolution (dpi)", "Exporter la figure": "Download figure", "Aide": "Help", "Un parcours guidé": "A guided workflow", "Ajoutez chaque signal, affectez les puits aux conditions, puis choisissez les fenêtres avant de lancer le calcul. Une erreur ne remplace pas les résultats précédents.": "Import the signals, assign wells to conditions, then choose time windows before running the analysis. An error does not replace previous results.", "Les paramètres de calcul et la graine sont exportables. Les fichiers restent dans la session ; aucune sauvegarde permanente n’est effectuée.": "Analysis settings and the seed can be exported. Files remain in the session; no permanent storage is performed.", "L’interface historique reste accessible avec CuRveR::run_curver(legacy = TRUE). Les options historiques incomplètes ne sont pas présentées comme des modèles validés dans cette interface.": "The historical interface remains available through CuRveR::run_curver(legacy = TRUE). Incomplete historical options are not presented as validated models here.", "Importer des fichiers": "Upload files", "Fichier à analyser": "File to analyze", "Feuille OD": "OD sheet", "Feuille signal": "Signal sheet", "Colonne temps": "Time column", "Les puits sont détectés automatiquement, sans les colonnes de température. Les temps Excel sont exprimés en minutes écoulées depuis la première mesure de chaque feuille.": "Wells are detected automatically; temperature columns are excluded. Excel times are shown in minutes elapsed since the first measurement in each sheet.", "Importer OD + signal": "Import OD + signal", "Nouvelle analyse": "New analysis", "Afficher dans le tableau": "Table preview", "Aucun signal ajouté.": "No signals imported.", "Nom": "Name", "Réplicats": "Replicates", "Blancs": "Blanks", "Enregistrer / renommer": "Save / rename", "Nouvelle condition": "New condition", "Supprimer": "Delete", "Importer une configuration YAML": "Import conditions YAML", "Exporter YAML": "Download YAML", "Puits": "Well", "Appliquer à tous les puits et signaux": "Apply to all wells and signals", "Début": "Start", "Fin": "End", "Appliquer la fenêtre": "Apply time window", "Prêt. Ajoutez un signal pour commencer.": "Ready. Import signals to begin.", "Aucune donnée": "No data", "Analyse en cours dans un processus séparé…": "Analysis running in a separate process…", "Analyse terminée.": "Analysis complete.", "Analyse annulée.": "Analysis cancelled.", "Analyse non lancée.": "Analysis not started.", "Échec de l’analyse ; résultats précédents conservés.": "Analysis failed; previous results retained.", "Paramètres modifiés : relancez l’analyse avant export.": "Settings changed: rerun analysis before exporting.", "OD et signal importés. Vous pouvez définir les conditions.": "OD and signal imported. You can now define conditions.", "Une analyse est déjà en cours.": "An analysis is already running.", "Choisissez deux feuilles distinctes.": "Choose two different sheets.", "Graine invalide.": "Invalid seed.", "Nommez la condition.": "Enter a condition name.", "Ce nom existe déjà.": "This name already exists.", "Le début doit précéder la fin.": "Start must be before end.", "Nouvelle": "New", "Browse...": "Browse..."};
 
+translations["Jeux de démonstration"]="Demo datasets";
+translations["Plaque unique : 4 formes de courbes (OD + GFP)"]="Single plate: 4 curve shapes (OD + GFP)";
+translations["Trois expériences : sauvage / GFP, 3 doses"]="Three experiments: wild type / GFP, 3 doses";
+translations["Les conditions et réglages sont préremplis. Suivez ensuite la visite guidée dans l’onglet Aide."]="Conditions and settings are prefilled. Then follow the guided tour in the Help tab.";
+translations["Importer des fichiers"]="Upload files";
+translations["Méthodes — à relire avant export"]="Methods — check before export";
+translations["Télécharger (Markdown)"]="Download (Markdown)";
+translations["Télécharger (texte)"]="Download (text)";
+translations["Début"]="Start";
 translations["Importer tous les fichiers chargés comme expériences indépendantes (réplicats biologiques)"]="Import all uploaded files as independent experiments (biological replicates)";
 translations["Chaque fichier devient une plaque : ses puits sont nommés « fichier:puits » (ex. Exp2:C3). Les fichiers doivent avoir la même colonne temps et les mêmes noms de feuilles. Les mêmes positions sur chaque plaque forment une condition."]="Each file becomes a plate: its wells are named “file:well” (e.g. Exp2:C3). Files must share the time column and sheet names. The same positions on every plate form one condition.";
 translations["Correction du blanc"]="Blank correction";
@@ -138,4 +147,27 @@ $(document).on('shiny:connected',()=>{
    const edit=capture();if(edit)send(edit);
   }
  });
+})();
+
+// Bilingual tooltips for the "?" marks (data-tip-fr / data-tip-en), on hover and keyboard focus.
+(()=>{
+ const lang=()=>document.getElementById('language')?.value||'en';
+ const text=el=>el.getAttribute('data-tip-'+lang())||el.getAttribute('data-tip-en');
+ function show(el){
+  const t=text(el);el.setAttribute('aria-label',t);el.removeAttribute('title');
+  if(!window.bootstrap?.Tooltip){el.title=t;return;}
+  let tip=bootstrap.Tooltip.getInstance(el);
+  if(tip && el.dataset.tipLang!==lang()){tip.dispose();tip=null;}
+  if(!tip){el.dataset.tipLang=lang();tip=new bootstrap.Tooltip(el,{title:t,container:'body',placement:'top',trigger:'manual',customClass:'curver-tooltip'});}
+  tip.show();
+ }
+ const hide=el=>window.bootstrap?.Tooltip?.getInstance(el)?.hide();
+ const tipOf=e=>e.target?.closest?.('.curver-tip');
+ document.addEventListener('mouseover',e=>{const el=tipOf(e);if(el)show(el)});
+ document.addEventListener('mouseout',e=>{const el=tipOf(e);if(el)hide(el)});
+ document.addEventListener('focusin',e=>{const el=tipOf(e);if(el)show(el)});
+ document.addEventListener('focusout',e=>{const el=tipOf(e);if(el)hide(el)});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.curver-tip').forEach(hide)});
+ // A "?" inside a checkbox or radio label must not toggle the input.
+ document.addEventListener('click',e=>{if(tipOf(e)){e.preventDefault();e.stopPropagation();}},true);
 })();
