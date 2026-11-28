@@ -15,22 +15,26 @@ modern_ui <- function() bslib::page_navbar(
     bslib::card_header("Analyse — Richard, régression segmentée et statistiques"),
     bslib::card_body(fillable=FALSE,
       shiny::p("Modèle : Richard · Optimisation : évolution différentielle et raffinement borné · Coût : LAD"),
-      shiny::tags$details(class="segment-options",shiny::tags$summary("Options de la régression segmentée"),
+      shiny::tags$details(class="segment-options",shiny::tags$summary("Options des modules (segments, dérivée)"),
         shiny::div(style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;",
           shiny::selectInput("seg_scale","Échelle",c("Auto : log pour l’OD, linéaire pour les autres signaux"="auto","Logarithmique pour tous les signaux"="log","Linéaire pour tous les signaux"="linear"),width="360px"),
           shiny::selectInput("seg_mode","Points de rupture",c("Automatique (BIC)"="auto","Nombre fixe"="fixed","Guidé (temps initiaux)"="guided"),width="220px"),
           shiny::conditionalPanel("input.seg_mode == 'auto'",shiny::numericInput("seg_max","Maximum de ruptures",2,min=1,max=4,step=1,width="170px")),
           shiny::conditionalPanel("input.seg_mode == 'fixed'",shiny::numericInput("seg_k","Nombre de ruptures",2,min=0,max=4,step=1,width="170px")),
           shiny::conditionalPanel("input.seg_mode == 'guided'",shiny::textInput("seg_guesses","Temps initiaux (min, séparés par des virgules)","",placeholder="180, 480",width="280px"))),
+        shiny::selectInput("deriv_smooth","Lissage de la dérivée",c("Automatique (validation croisée)"="auto","Léger"="0.5","Moyen"="0.75","Fort"="1"),width="260px"),
         shiny::checkboxInput("per_well_richard","Ajuster aussi Richard puits par puits (nécessaire aux statistiques sur Richard, plus long)",TRUE)),
       shiny::div(style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;",
         shiny::actionButton("run","Lancer l’analyse",class="btn-primary"),shiny::actionButton("cancel","Annuler")),
       shiny::div(style="display:flex;gap:24px;flex-wrap:wrap;align-items:center;",
         shiny::div(style="flex:1 1 220px;",shiny::selectInput("signal","Signal",NULL,width="100%")),
-        shiny::div(style="flex:2 1 360px;",shiny::radioButtons("plot_type","Vue",choices=c("Courbes"="curves","Paramètres"="metrics","Annotations"="annotations","Segments"="segments","Statistiques"="stats"),selected="curves",inline=TRUE))),
+        shiny::div(style="flex:2 1 360px;",shiny::radioButtons("plot_type","Vue",choices=c("Courbes"="curves","Paramètres"="metrics","Annotations"="annotations","Segments"="segments","Dérivée"="derivative","Statistiques"="stats"),selected="curves",inline=TRUE))),
       shiny::checkboxGroupInput("conditions","Conditions",choices=NULL,inline=TRUE),
       shiny::conditionalPanel("input.plot_type == 'metrics'",shiny::selectInput("metric","Paramètre",c("r_max","p_max","p_min","s"))),
+      shiny::conditionalPanel("input.plot_type == 'derivative'",shiny::radioButtons("deriv_quantity","Grandeur",c("Dérivée du signal"="derivative","Taux spécifique (OD)"="specific_rate","Signal lissé"="smooth"),inline=TRUE)),
       shiny::conditionalPanel("input.plot_type == 'stats'",shiny::div(style="display:flex;gap:18px;flex-wrap:wrap;",
+        shiny::radioButtons("stat_level","Réplicats",c("Auto"="auto","Biologiques (moyenne par expérience)"="biological","Techniques (puits)"="technical"),inline=TRUE),
+        shiny::selectInput("stat_facet","Panneaux par",c("Aucun"=""),width="200px"),
         shiny::selectInput("stat_param","Paramètre testé",NULL,width="300px"),
         shiny::selectInput("stat_reference","Condition de référence",NULL,width="220px"),
         shiny::radioButtons("stat_mode","Comparaisons",c("Contre la référence"="reference","Toutes les paires"="pairwise"),inline=TRUE))),
@@ -55,7 +59,7 @@ modern_ui <- function() bslib::page_navbar(
       shiny::tags$details(shiny::tags$summary("Phases de la régression segmentée"),
         shiny::div(style="overflow:auto;max-height:420px;",shiny::tableOutput("phases"))),
       shiny::tags$details(shiny::tags$summary("Statistiques entre conditions"),
-        shiny::p(class="small text-muted","n = nombre de puits. Des puits d’une même plaque sont des réplicats techniques : les tests décrivent alors la variabilité technique, pas la reproductibilité biologique. IC à 95 % (loi de Student), test de Welch, correction de Holm, g de Hedges."),
+        shiny::p(class="small text-muted","Réplicats biologiques : les puits de chaque expérience (fichier) sont d’abord moyennés, n = nombre d’expériences. Réplicats techniques : n = nombre de puits ; sur une seule plaque, les tests ne décrivent que la variabilité technique. Auto choisit biologique dès qu’une condition a été mesurée dans au moins deux expériences. IC à 95 % (loi de Student), test de Welch, correction de Holm, g de Hedges."),
         shiny::div(style="overflow:auto;max-height:420px;",shiny::tableOutput("stat_summary"),shiny::tableOutput("stat_global"),shiny::tableOutput("stat_tests"))),
       shiny::tags$details(shiny::tags$summary("Valeurs résumées et qualité de l’ajustement"),
       shiny::div(style="overflow:auto;max-height:420px;",shiny::tableOutput("parameters"))),
@@ -73,7 +77,8 @@ modern_ui <- function() bslib::page_navbar(
       shiny::downloadButton("comparison_export","Comparaison des modèles"),
       shiny::downloadButton("phases_export","Phases segmentées"),
       shiny::downloadButton("wells_export","Paramètres par puits"),
-      shiny::downloadButton("stats_export","Tests statistiques")))),
+      shiny::downloadButton("stats_export","Tests statistiques"),
+      shiny::downloadButton("derivative_export","Courbes lissées et dérivées")))),
   bslib::nav_panel("Aide",bslib::card(fill=FALSE,bslib::card_body(fillable=FALSE,shiny::uiOutput("section_help"))))
 )
 
@@ -84,14 +89,12 @@ modern_server <- function(input,output,session) {
   result <- shiny::reactiveVal(NULL); job <- shiny::reactiveVal(NULL)
   status <- shiny::reactiveVal("Prêt. Ajoutez un signal pour commencer.")
   revision <- shiny::reactiveVal(0L); completed <- shiny::reactiveVal(-1L); launched <- 0L
-  shiny::observeEvent(list(data(),conditions(),windows(),input$seg_scale,input$seg_mode,input$seg_max,input$seg_k,input$seg_guesses,input$per_well_richard),{
+  shiny::observeEvent(list(data(),conditions(),windows(),input$seg_scale,input$seg_mode,input$seg_max,input$seg_k,input$seg_guesses,input$per_well_richard,input$deriv_smooth),{
     revision(shiny::isolate(revision())+1L)
   },ignoreNULL=FALSE)
   output$section_help<-shiny::renderUI(web_section_help(input$language %||% "en"))
-  output$correction_description<-shiny::renderUI(shiny::p(if(identical(input$language,"fr"))
-    "Signal corrigé = mesure moins la moyenne du groupe blanc, calculée séparément pour l’OD et chaque signal dans les fenêtres sélectionnées. Sans blanc, la mesure est conservée. Une valeur négative signifie que la mesure est inférieure au blanc."
-    else "Corrected signal = measurement minus the blank-group mean, calculated separately for OD and each signal within the selected windows. Without a blank, the measurement is unchanged. Negative values mean the measurement is below the blank."))
-  output$counts <- shiny::renderText({d<-data();if(is.null(d))"Aucune donnée" else paste(length(unique(d$signal)),if(identical(input$language,"fr")) "signaux ·" else "signals ·",length(unique(d$well)),if(identical(input$language,"fr")) "puits ·" else "wells ·",length(conditions()),"conditions")})
+  output$correction_description<-shiny::renderUI(shiny::p(web_correction_text(attr(conditions(),"correction"),input$language %||% "en")))
+  output$counts <- shiny::renderText({d<-data();if(is.null(d))"Aucune donnée" else paste(length(unique(d$signal)),if(identical(input$language,"fr")) "signaux ·" else "signals ·",length(unique(d$well)),if(identical(input$language,"fr")) "puits ·" else "wells ·",length(conditions()),"conditions",{p<-length(unique(web_well_plate(d$well)));if(p>1)paste("·",p,if(identical(input$language,"fr"))"expériences" else "experiments") else ""})})
   output$status <- shiny::renderText({paste(status(),if(!is.null(result()) && revision()!=completed())"Paramètres modifiés : relancez l’analyse avant export." else "")})
   shiny::observeEvent(input$run,{
     if(!is.null(job())){shiny::showNotification("Une analyse est déjà en cours.");return()}
@@ -101,9 +104,10 @@ modern_server <- function(input,output,session) {
       segments<-list(scale=input$seg_scale %||% "auto",mode=input$seg_mode %||% "auto",
         max_breaks=as.integer(input$seg_max %||% 2),breaks=as.integer(input$seg_k %||% 2),
         guesses=if(identical(input$seg_mode,"guided")) web_parse_breaks(input$seg_guesses) else numeric())
-      job(callr::r_bg(function(data,conditions,windows,loss,seed,segments,per_well){
-        CuRveR:::web_analyze_advanced(data,conditions,windows,loss,seed,segments,per_well)
-      },args=list(data=data(),conditions=conditions(),windows=windows(),loss="LAD",seed=42L,segments=segments,per_well=isTRUE(input$per_well_richard)),libpath=.libPaths(),supervise=TRUE))
+      job(callr::r_bg(function(data,conditions,windows,loss,seed,segments,per_well,derivative){
+        CuRveR:::web_analyze_advanced(data,conditions,windows,loss,seed,segments,per_well,derivative)
+      },args=list(data=data(),conditions=conditions(),windows=windows(),loss="LAD",seed=42L,segments=segments,per_well=isTRUE(input$per_well_richard),
+        derivative=list(smoothing=input$deriv_smooth %||% "auto")),libpath=.libPaths(),supervise=TRUE))
       status("Analyse en cours dans un processus séparé…")
     },error=function(e){status("Analyse non lancée.");shiny::showNotification(conditionMessage(e),type="error",duration=NULL)})
   })
@@ -114,6 +118,7 @@ modern_server <- function(input,output,session) {
         shiny::updateSelectInput(session,"signal",choices=unique(r$data$signal),selected=attr(data(),"od_signal") %||% unique(r$data$signal)[1])
         shiny::updateCheckboxGroupInput(session,"conditions",choices=unique(r$data$condition),selected=unique(r$data$condition))
         conds<-unique(r$data$condition);shiny::updateSelectInput(session,"stat_reference",choices=conds,selected=conds[1])
+        keys<-setdiff(names(r$metadata),"condition");shiny::updateSelectInput(session,"stat_facet",choices=c("Aucun"="",stats::setNames(keys,keys)),selected="")
       },error=function(e){status("Échec de l’analyse ; résultats précédents conservés.");shiny::showNotification(conditionMessage(e),type="error",duration=NULL)})
       job(NULL)
     }
@@ -142,7 +147,8 @@ modern_server <- function(input,output,session) {
     xlim<-if(isTRUE(input$use_zoom) && !is.null(input$zoom)) c(input$zoom$xmin,input$zoom$xmax) else NULL
     language<-input$language %||% "en"
     if(input$plot_type=="segments")return(web_segment_plot(result(),input$signal,input$conditions,language,xlim))
-    if(input$plot_type=="stats")return(web_stats_plot(stats(),language))
+    if(input$plot_type=="stats")return(web_stats_plot(stats(),language,result()$metadata,input$stat_facet %||% ""))
+    if(input$plot_type=="derivative")return(web_derivative_plot(result(),input$signal,input$conditions,input$deriv_quantity %||% "derivative",language,xlim))
     p<-web_plot(result(),input$signal,input$conditions,input$plot_type,input$features,input$metric,positive=!isTRUE(input$show_negative),xlim=xlim)
     if(input$plot_type!="metrics") p<-p+ggplot2::labs(x=if(identical(input$language,"fr")) "Temps (in min)" else "Time (in min)",y=if(identical(input$language,"fr")) "Signal corrigé" else "Corrected signal",color="Condition",fill="Condition")
     p
@@ -151,7 +157,7 @@ modern_server <- function(input,output,session) {
     shiny::req(result(),input$signal)
     d<-result()$data;d<-d[d$signal==input$signal & d$condition %in% input$conditions,]
     n<-sum(d$value<0)
-    if(!n || isTRUE(input$show_negative) || input$plot_type %in% c("metrics","segments","stats"))return("")
+    if(!n || isTRUE(input$show_negative) || input$plot_type %in% c("metrics","segments","stats","derivative"))return("")
     paste(n,if(identical(input$language,"fr")) "valeurs corrigées négatives hors du cadre positif. Elles restent dans les calculs et exports ; activez leur affichage dans Options du graphique pour les voir." else "negative corrected values are outside the positive view. They remain in calculations and exports; enable their display in Plot options to view them.")
   })
   output$result_plot<-shiny::renderPlot({
@@ -174,7 +180,7 @@ modern_server <- function(input,output,session) {
   stats<-shiny::reactive({
     shiny::req(result(),input$signal,input$stat_param);key<-strsplit(input$stat_param,"::",fixed=TRUE)[[1]]
     w<-result()$wells;w<-w[w$condition %in% input$conditions,]
-    web_parameter_stats(w,input$signal,key[1],key[2],input$stat_reference,input$stat_mode %||% "reference")
+    web_parameter_stats(w,input$signal,key[1],key[2],input$stat_reference,input$stat_mode %||% "reference",replicates=input$stat_level %||% "auto")
   })
   output$stat_summary<-shiny::renderTable({shiny::req(result()$wells);stats()$summary},digits=5,caption="Résumé par condition / Summary by condition",caption.placement="top")
   output$stat_global<-shiny::renderTable({shiny::req(result()$wells);g<-stats()$global;shiny::req(nrow(g));g},digits=5,caption="Test global / Global test",caption.placement="top")
@@ -213,8 +219,9 @@ modern_server <- function(input,output,session) {
   })
   output$comparison_export<-shiny::downloadHandler(function()paste0("model_comparison.",input$table_format),function(file){ready();web_export_table(result()$comparison,file,input$table_format,"Model comparison")})
   output$phases_export<-shiny::downloadHandler(function()paste0("segmented_phases.",input$table_format),function(file){ready();web_export_table(result()$segments$phases,file,input$table_format,"Segmented phases")})
-  output$wells_export<-shiny::downloadHandler(function()paste0("parameters_by_well.",input$table_format),function(file){ready();web_export_table(result()$wells,file,input$table_format,"Parameters by well")})
-  output$stats_export<-shiny::downloadHandler(function()paste0("statistical_tests.",input$table_format),function(file){ready();web_export_table(web_stats_table(result(),input$stat_reference,input$stat_mode %||% "reference"),file,input$table_format,"Statistical tests")})
+  output$wells_export<-shiny::downloadHandler(function()paste0("parameters_by_well.",input$table_format),function(file){ready();w<-result()$wells;m<-result()$metadata;if(!is.null(m)&&ncol(m)>1)w<-dplyr::left_join(w,m,by="condition");web_export_table(w,file,input$table_format,"Parameters by well")})
+  output$stats_export<-shiny::downloadHandler(function()paste0("statistical_tests.",input$table_format),function(file){ready();web_export_table(web_stats_table(result(),input$stat_reference,input$stat_mode %||% "reference",input$stat_level %||% "auto"),file,input$table_format,"Statistical tests")})
+  output$derivative_export<-shiny::downloadHandler(function()paste0("smoothed_derivatives.",input$table_format),function(file){ready();web_export_table(result()$derivatives$curves,file,input$table_format,"Smoothed curves and derivatives")})
   output$figure<-shiny::downloadHandler(function()paste0("CuRveR_",input$plot_type,".",input$format),function(file){ready();ggplot2::ggsave(file,plot(),device=input$format,width=input$width,height=input$height,units="cm",dpi=input$dpi,limitsize=TRUE)})
   output$overview_export<-shiny::downloadHandler(function()"overview.pdf",function(file)ggplot2::ggsave(file,overview(),device="pdf",width=27,height=web_overview_height(data())/96*2.54,units="cm"))
 }
@@ -222,17 +229,17 @@ modern_server <- function(input,output,session) {
 web_section_help <- function(language="en") {
   fr<-identical(language,"fr")
   sections<-if(fr)list(
-    Import=c("Charger les mesures OD seules ou accompagnées d’un second signal.","Choisissez le fichier et la colonne de temps. Pour Excel, choisissez la feuille OD et, si nécessaire, une seconde feuille de signal. Les puits sont détectés automatiquement. Les temps Excel sont convertis en minutes écoulées. Pour CSV/TSV, fournissez le temps en minutes."),
+    Import=c("Charger les mesures OD seules ou accompagnées d’un second signal, pour une ou plusieurs expériences.","Pour plusieurs expériences indépendantes, chargez tous les fichiers ensemble et cochez l’import comme expériences : chaque fichier devient une plaque et ses puits sont nommés fichier:puits. Choisissez le fichier et la colonne de temps. Pour Excel, choisissez la feuille OD et, si nécessaire, une seconde feuille de signal. Les puits sont détectés automatiquement. Les temps Excel sont convertis en minutes écoulées. Pour CSV/TSV, fournissez le temps en minutes."),
     Aperçu=c("Inspecter les courbes brutes de chaque puits avant toute correction.","L’OD est en noir sur l’axe de gauche. Si vous avez importé un second signal, il apparaît en rouge sur l’axe de droite. Les axes sont alignés séparément par puits. Le bouton du bas permet d’enregistrer un PDF."),
-    Conditions=c("Définir les réplicats techniques et le blanc commun.","Choisissez 3, 4 ou 6 réplicats techniques pour générer les groupes par ligne. Le choix par défaut est 3. Changer le nombre recrée les groupes tout en conservant le blanc sélectionné. Sélectionnez un groupe pour le renommer ou modifier ses puits, puis enregistrez. Un puits déplacé quitte son groupe précédent. Désignez le groupe blanc dans le menu latéral pour l’exclure des ajustements."),
+    Conditions=c("Définir les réplicats techniques et le blanc commun.","Choisissez 3, 4 ou 6 réplicats techniques pour générer les groupes par ligne. Le choix par défaut est 3. Changer le nombre recrée les groupes tout en conservant le blanc sélectionné. Sélectionnez un groupe pour le renommer ou modifier ses puits, puis enregistrez. Un puits déplacé quitte son groupe précédent. Désignez le groupe blanc dans le menu latéral pour l’exclure des ajustements. Choisissez la correction du blanc : moyenne historique, point par point (blanc qui dérive), minimum de chaque courbe ou aucune. Pour la fluorescence, désignez une souche de référence non fluorescente, éventuellement appariée par une métadonnée. Saisissez les métadonnées de chaque condition (clé=valeur) ou importez un plan de plaque CSV, dont un modèle est téléchargeable."),
     Fenêtres=c("Choisir les points de temps utilisés pour l’ajustement et la moyenne du blanc.","Choisissez un signal et un puits, puis sélectionnez une zone du graphique ou saisissez ses bornes. Tout est enregistré automatiquement dans la session. Cocher le partage applique immédiatement la fenêtre affichée à tous les puits/signaux ; décocher permet les modifications individuelles."),
-    Résultats=c("Ajuster Richard, la régression segmentée, comparer les modèles et tester les différences entre conditions.","Réglez si besoin les options de la régression segmentée : échelle automatique (log pour l’OD, linéaire pour la fluorescence) ou imposée ; nombre de ruptures automatique (BIC commun à tous les puits d’un signal), fixe ou guidé par des temps initiaux. La vue Segments montre les phases et leurs débuts. La vue Statistiques montre chaque puits, la moyenne et l’IC à 95 %, avec les tests de Welch contre la référence. Un bandeau signale les conditions où Richard décrit mal la courbe. Lancez l’analyse puis choisissez le signal, les conditions et la vue : courbes, comparaison des paramètres ou annotations. Les options règlent points, ajustement, moyenne, écart-type et zoom. Les tableaux sont dépliables. Le signal corrigé est la mesure moins la moyenne du blanc pour ce signal. Les valeurs négatives restent dans les calculs et exports ; leur affichage peut être activé. Enregistrez la figure visible avec le petit bouton sous le graphique."),
+    Résultats=c("Ajuster Richard, la régression segmentée, comparer les modèles et tester les différences entre conditions.","Réglez si besoin les options de la régression segmentée : échelle automatique (log pour l’OD, linéaire pour la fluorescence) ou imposée ; nombre de ruptures automatique (BIC commun à tous les puits d’un signal), fixe ou guidé par des temps initiaux. La vue Segments montre les phases et leurs débuts. La vue Dérivée montre la dérivée du signal lissé, le taux spécifique (OD) ou le signal lissé ; ses paramètres (vitesse max, µmax, temps de doublement, lag, AUC, pic) sont disponibles dans Statistiques. La vue Statistiques montre chaque expérience ou puits, la moyenne et l’IC à 95 %, avec les tests de Welch contre la référence, au niveau biologique dès que plusieurs expériences sont importées. Un bandeau signale les conditions où Richard décrit mal la courbe. Lancez l’analyse puis choisissez le signal, les conditions et la vue : courbes, comparaison des paramètres ou annotations. Les options règlent points, ajustement, moyenne, écart-type et zoom. Les tableaux sont dépliables. Le signal corrigé est la mesure moins la moyenne du blanc pour ce signal. Les valeurs négatives restent dans les calculs et exports ; leur affichage peut être activé. Enregistrez la figure visible avec le petit bouton sous le graphique."),
     Export=c("Télécharger les deux tableaux complets de Results.","Choisissez CSV, Excel ou PDF puis le tableau : valeurs résumées avec qualité de l’ajustement, ou données complètes. La pagination d’affichage ne limite pas l’export. Le PDF répartit lignes et colonnes sur plusieurs pages. Si les conditions ou fenêtres ont changé, relancez l’analyse avant export.")) else list(
-    Import=c("Load OD measurements alone or with a second signal.","Choose the file and time column. For Excel, choose the OD sheet and optionally a second signal sheet. Wells are detected automatically. Excel times are converted to elapsed minutes. For CSV/TSV, supply time in minutes."),
+    Import=c("Load OD measurements alone or with a second signal, for one or several experiments.","For several independent experiments, upload all files together and tick the import as experiments: each file becomes a plate and its wells are named file:well. Choose the file and time column. For Excel, choose the OD sheet and optionally a second signal sheet. Wells are detected automatically. Excel times are converted to elapsed minutes. For CSV/TSV, supply time in minutes."),
     Overview=c("Inspect the raw curves of each well before correction.","OD is shown in black on the left axis. If you imported a second signal, it appears in red on the right axis. The axes are aligned independently for each well. Use the button at the bottom to save a PDF."),
-    Conditions=c("Define technical replicates and the shared blank.","Choose 3, 4 or 6 technical replicates to generate groups by row. The default is 3. Changing the count regenerates the groups and keeps the selected blank. Select a group to rename it or change its wells, then save. Moving a well removes it from its previous group. Select the blank group in the side menu to exclude it from fitting."),
+    Conditions=c("Define technical replicates and the shared blank.","Choose 3, 4 or 6 technical replicates to generate groups by row. The default is 3. Changing the count regenerates the groups and keeps the selected blank. Select a group to rename it or change its wells, then save. Moving a well removes it from its previous group. Select the blank group in the side menu to exclude it from fitting. Choose the blank correction: historical mean, point by point (drifting blank), minimum of each curve or none. For fluorescence, select a non-fluorescent reference strain, optionally matched by a metadata key. Enter each condition’s metadata (key=value) or import a CSV plate layout; a template can be downloaded."),
     `Time windows`=c("Choose time points used for fitting and the blank mean.","Select a signal and well, then brush a region or type its limits. Changes are saved automatically within the session. Checking global application immediately copies the current window to all wells/signals; uncheck it for individual edits."),
-    Results=c("Fit Richard and segmented regression, compare models and test differences between conditions.","Adjust the segmented regression options if needed: automatic scale (log for OD, linear for fluorescence) or forced; breakpoints automatic (one BIC-selected number shared by all wells of a signal), fixed, or guided by initial times. The Segments view shows phases and their onsets. The Statistics view shows each well, the mean and its 95% CI, with Welch tests against the reference. A banner flags conditions where Richard describes the curve poorly. Run the analysis, then choose the signal, conditions and view: curves, parameter comparison or annotations. Plot options control points, fit, mean, standard deviation and zoom. Expand the tables as needed. Corrected signal is measurement minus the blank mean for that signal. Negative values remain in calculations and exports; enable their display if needed. Save the visible figure using the small button below it."),
+    Results=c("Fit Richard and segmented regression, compare models and test differences between conditions.","Adjust the segmented regression options if needed: automatic scale (log for OD, linear for fluorescence) or forced; breakpoints automatic (one BIC-selected number shared by all wells of a signal), fixed, or guided by initial times. The Segments view shows phases and their onsets. The Derivative view shows the derivative of the smoothed signal, the specific rate (OD) or the smoothed signal; its parameters (max rate, µmax, doubling time, lag, AUC, peak) are available in Statistics. The Statistics view shows each experiment or well, the mean and its 95% CI, with Welch tests against the reference, at the biological level as soon as several experiments are imported. A banner flags conditions where Richard describes the curve poorly. Run the analysis, then choose the signal, conditions and view: curves, parameter comparison or annotations. Plot options control points, fit, mean, standard deviation and zoom. Expand the tables as needed. Corrected signal is measurement minus the blank mean for that signal. Negative values remain in calculations and exports; enable their display if needed. Save the visible figure using the small button below it."),
     Export=c("Download the two complete Results tables.","Choose CSV, Excel or PDF, then the table: summarized values with fit quality, or complete data. Display pagination does not limit exports. PDF splits rows and columns across pages. Rerun analysis before exporting if conditions or windows have changed."))
   shiny::tags$article(class="help-markdown",
     shiny::h2(if(fr)"Guide d’utilisation" else "User guide"),

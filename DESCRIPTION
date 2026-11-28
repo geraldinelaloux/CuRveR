@@ -60,6 +60,8 @@ Collate:
     'shiny_server.R'
     'utils.R'
     'web_analysis.R'
+    'web_correction.R'
+    'web_derivative.R'
     'web_advanced.R'
     'web_modules.R'
     'web_app.R'

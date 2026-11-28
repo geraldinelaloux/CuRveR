@@ -1,0 +1,51 @@
+// End-to-end check of multi-experiment import, plate layout, blank modes, reference
+// strain, derivative module and biological statistics (inst/extdata/experiments_2.1).
+// Start the app on port 3839, then: node tests/browser/experiments.cjs [screenshot-dir]
+const {chromium}=require('playwright');const path=require('path');
+const dir=path.join(__dirname,'..','..','inst','extdata','experiments_2.1');const shots=process.argv[2];
+(async()=>{const b=await chromium.launch({headless:true,args:['--no-sandbox']});
+const page=await b.newPage({viewport:{width:1440,height:1100}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+const set=(id,v)=>page.evaluate(([id,v])=>{const e=document.querySelector(id);if(e.selectize)e.selectize.setValue(v);else{e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}))}},[id,v]);
+await page.goto('http://127.0.0.1:3839');await page.waitForFunction(()=>window.Shiny?.shinyapp?.$socket?.readyState===1);
+await page.waitForTimeout(1500);
+await page.locator('#import-files').setInputFiles([1,2,3].map(i=>path.join(dir,`Exp${i}.xlsx`)));
+await page.waitForFunction(()=>document.querySelector('#import-time')?.options.length>0);await page.waitForTimeout(1000);
+await set('#import-mch','GFP');await page.locator('#import-multi').check();await page.waitForTimeout(500);
+await page.locator('#import-pair').click();
+await page.waitForFunction(()=>/2 sign.*63/.test(document.querySelector('#import-status').innerText),null,{timeout:30000});
+console.log('import:',await page.locator('#import-status').innerText(),'|',await page.locator('#counts').innerText());
+await page.locator('.navbar a[data-value="Conditions"]').click();
+await page.locator('#conditions-layout').setInputFiles(path.join(dir,'plate_layout.csv'));
+await page.waitForFunction(()=>document.querySelector('#conditions-summary').innerText.includes('gfp_50'));
+await page.waitForFunction(()=>document.querySelector('#conditions-global_blank').value==='Blank');
+await page.locator('#conditions-blank_mode input[value="timepoint"]').check();
+await set('#conditions-reference',['wt_0','wt_25','wt_50']);await page.waitForTimeout(400);
+await set('#conditions-match','treatment_mM');await page.waitForTimeout(800);
+const summary=await page.locator('#conditions-summary').innerText();console.log(summary.split('\n').slice(0,3).join('\n'));
+if(!/treatment_mM=50/.test(summary))throw Error('Metadata missing');
+if(shots)await page.screenshot({path:path.join(shots,'4_conditions.png')});
+console.log('correction:',await page.locator('#correction_description').innerText());
+await page.locator('.navbar a[data-value="Résultats"]').click();
+const t0=Date.now();await page.locator('#run').click();
+await page.waitForFunction(()=>/terminée|complete/.test(document.querySelector('#status').innerText),null,{timeout:900000});
+console.log('analysis seconds:',Math.round((Date.now()-t0)/1000));
+await page.locator('#result_plot img').waitFor();
+await page.locator('#plot_type input[value="derivative"]').check();
+await page.locator('#deriv_quantity input[value="specific_rate"]').check();await page.waitForTimeout(2500);
+if(shots)await page.locator('#result_plot').screenshot({path:path.join(shots,'5_specific_rate.png')});
+await page.locator('#plot_type input[value="stats"]').check();await page.waitForTimeout(1000);
+await set('#stat_param','Derivative::lag_time');await set('#stat_reference','wt_0');await set('#stat_facet','strain');
+await page.evaluate(()=>document.querySelectorAll('details').forEach(d=>d.open=true));await page.waitForTimeout(2500);
+if(shots)await page.locator('#result_plot').screenshot({path:path.join(shots,'6_bio_stats.png')});
+const bio=await page.locator('#stat_tests').innerText();console.log('biological:\n'+bio);
+await page.locator('#stat_level input[value="technical"]').check();await page.waitForTimeout(2000);
+console.log('technical:\n'+await page.locator('#stat_tests').innerText());
+await set('#signal','GFP');await page.waitForTimeout(800);
+await page.locator('#stat_level input[value="auto"]').check();
+await set('#stat_param','Segmented::phase2_start');await set('#stat_reference','gfp_0');await page.waitForTimeout(2500);
+console.log('GFP onset:\n'+await page.locator('#stat_summary').innerText());
+const onset=await page.locator('#stat_summary').innerText();if(/wt_/.test(onset))throw Error('Reference still analysed on GFP');
+if(shots)await page.locator('#result_plot').screenshot({path:path.join(shots,'7_gfp_onset.png')});
+await page.locator('.navbar a[data-value="Export"]').click();
+for(const id of ['#derivative_export','#wells_export']){const dl=page.waitForEvent('download');await page.locator(id).click();console.log('download:',(await dl).suggestedFilename());}
+if(errors.length)throw Error(errors.join('\n'));console.log('OK');await b.close();})().catch(e=>{console.error(e);process.exit(1)});

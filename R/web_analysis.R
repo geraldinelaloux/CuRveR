@@ -31,7 +31,8 @@ web_validate_conditions <- function(conditions, wells) {
   conditions
 }
 
-web_analyze <- function(data, conditions, windows, loss = "LAD", seed = 42L, engine="scaled") {
+web_analyze <- function(data, conditions, windows, loss = "LAD", seed = 42L, engine="scaled", correction = NULL) {
+  correction <- web_correction_settings(correction %||% attr(conditions, "correction"), data)
   web_validate_conditions(conditions, unique(data$well))
   losses <- list(LAD = least_absolute_deviation, OLS = ordinary_least_squares,
                  Huber = huber, Tukey = tukey_bisquare, Andrew = andrew, Jaeckel = jaeckel)
@@ -45,16 +46,19 @@ web_analyze <- function(data, conditions, windows, loss = "LAD", seed = 42L, eng
   rows <- parameters <- performance <- list()
   for (signal in sort(unique(data$signal))) for (name in sort(names(conditions))) {
     cond <- conditions[[name]]
+    uses_reference <- length(correction$reference) && signal %in% correction$reference_signals
+    # A reference strain subtracted from a signal is not itself analysed for that signal.
+    if (uses_reference && name %in% correction$reference) next
     part <- data[data$signal == signal, ]
     win <- windows[windows$signal == signal, ]
     part <- dplyr::left_join(part, win, by = c("signal", "well"))
     if (anyNA(part$left) || anyNA(part$right)) stop("Fenêtres manquantes.")
     part <- part[part$Time >= part$left & part$Time <= part$right, ]
-    blank_values <- part$value[part$well %in% unlist(cond$blanks)]
-    if(length(unlist(cond$blanks)) && !length(blank_values)) stop(paste("No blank measurements in selected windows:",signal))
-    blank <- if (length(blank_values)) mean(blank_values) else NA_real_
+    # Historical default (mode "mean"): blank-well mean within windows, subtracted once.
+    part <- web_subtract_blank(part, part, unlist(cond$blanks), correction$mode, signal)
+    if (uses_reference)
+      part <- web_subtract_reference(part, part, web_reference_wells(conditions, name, correction$reference, correction$match), signal)
     part <- part[part$well %in% unlist(cond$replicates), ]
-    if (!is.na(blank)) part$value <- part$value - blank
     if (length(unique(part$Time)) < 5 || !nrow(part) || diff(range(part$value)) == 0)
       stop(paste(name, signal, ": au moins cinq temps distincts et un signal variable sont nécessaires."))
     if(engine=="legacy") {
@@ -71,7 +75,7 @@ web_analyze <- function(data, conditions, windows, loss = "LAD", seed = 42L, eng
       VEcv=variance_explained(part$value,part$fit), d_r=willmott_index_agreement(part$value,part$fit))
   }
   list(data=dplyr::bind_rows(rows), parameters=dplyr::bind_rows(parameters),
-       performance=dplyr::bind_rows(performance), settings=list(model="Richard (4 parameters)",optimizer=if(engine=="legacy") "GA::de" else "scaled GA::de + bounded refinement",engine=engine,loss=loss, seed=seed,
+       performance=dplyr::bind_rows(performance), settings=list(model="Richard (4 parameters)",optimizer=if(engine=="legacy") "GA::de" else "scaled GA::de + bounded refinement",engine=engine,loss=loss, seed=seed, correction=correction,
        conditions=conditions, windows=windows, R=R.version.string, package=as.character(utils::packageVersion("CuRveR"))))
 }
 
@@ -174,16 +178,19 @@ web_overview_grid <- function(data, language="en", columns=3L) {
 web_overview_height <- function(data) max(300L,ceiling(length(unique(data$well))/3)*280L)
 
 # Block boundaries follow physical plate columns, even when wells are missing.
+# With several plates ("Exp1:A1"...), the same positions on every plate form one
+# condition: plates are biological replicates of the same layout.
 web_default_conditions <- function(wells, replicate_count=3L) {
   wells <- gtools::mixedsort(unique(wells))
   if(!length(wells)) return(list())
-  valid <- grepl("^[A-Za-z]+[1-9][0-9]*$",wells)
+  positions <- web_well_position(wells)
+  valid <- grepl("^[A-Za-z]+[1-9][0-9]*$",positions)
   keys <- wells
-  row <- sub("[0-9]+$","",wells[valid])
-  column <- as.integer(sub("^[A-Za-z]+","",wells[valid]))
+  row <- sub("[0-9]+$","",positions[valid])
+  column <- as.integer(sub("^[A-Za-z]+","",positions[valid]))
   keys[valid] <- paste(row,(column-1L)%/%replicate_count,sep=":")
   groups <- lapply(unique(keys),function(key) wells[keys==key])
-  names(groups) <- vapply(groups,function(w) if(length(w)==1) w else paste(w[1],tail(w,1),sep="-"),"")
+  names(groups) <- vapply(groups,function(w){p<-unique(web_well_position(w));p<-p[gtools::mixedorder(p)];if(length(p)==1) p else paste(p[1],tail(p,1),sep="-")},"")
   lapply(groups,function(w) list(replicates=w,blanks=character()))
 }
 
@@ -200,25 +207,25 @@ web_apply_global_blank <- function(conditions, blank_wells=character()) {
 
 # Historical correction: one blank mean per signal over the blank windows.
 # Used for window previews; web_analyze applies the same correction once to raw data.
-web_blank_correct <- function(data, blank_wells, windows=NULL) {
-  if(!length(blank_wells)) return(data)
+web_blank_correct <- function(data, blank_wells, windows=NULL, mode="mean") {
+  if(mode=="none" || (mode!="min_curve" && !length(blank_wells))) return(data)
   for(signal in unique(data$signal)) {
-    blank <- data[data$signal==signal & data$well %in% blank_wells,]
-    if(!is.null(windows)) {
-      blank <- dplyr::left_join(blank,windows,by=c("signal","well"))
-      blank <- blank[blank$Time>=blank$left & blank$Time<=blank$right,]
-    }
-    if(!nrow(blank)) stop(paste("No blank measurements in selected windows:",signal))
     i <- data$signal==signal
-    data$value[i] <- data$value[i]-mean(blank$value)
+    source <- data[i,]
+    if(!is.null(windows)) {
+      source <- dplyr::left_join(source,windows,by=c("signal","well"))
+      source <- source[source$Time>=source$left & source$Time<=source$right,]
+    }
+    data[i,] <- web_subtract_blank(data[i,],source,blank_wells,mode,signal)
   }
   data
 }
 
-web_edit_group <- function(groups, selected, name, wells, blank, available) {
+web_edit_group <- function(groups, selected, name, wells, blank, available, metadata=NULL) {
   if(!nzchar(name)) stop("Enter a condition name.")
   if(name %in% names(groups) && name!=selected) stop("This name already exists.")
   candidate<-list(replicates=unique(wells),blanks=character())
+  if(length(metadata)) candidate$metadata<-metadata
   web_validate_conditions(stats::setNames(list(candidate),name),available)
   if(selected %in% names(groups)) {
     names(groups)[match(selected,names(groups))]<-name
@@ -247,7 +254,7 @@ web_read_group_config <- function(config, available) {
       groups[[blank]]<-list(replicates=shared,blanks=character())
     }
   }
-  for(i in seq_along(groups))groups[[i]]$blanks<-character()
+  for(i in seq_along(groups)){groups[[i]]$blanks<-character();if(!is.null(groups[[i]]$metadata))groups[[i]]$metadata<-lapply(groups[[i]]$metadata,as.character)}
   assigned<-unlist(lapply(groups,`[[`,"replicates"),use.names=FALSE)
   if(anyDuplicated(assigned))stop("A well must belong to only one group.")
   list(groups=groups,blank=blank)

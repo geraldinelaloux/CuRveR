@@ -42,5 +42,5 @@ await page.locator('#plot_type input[value="segments"]').check();await page.wait
 const dl=page.waitForEvent('download');await page.locator('.navbar a[data-value="Export"]').click();await page.locator('#stats_export').click();
 const d=await dl;console.log('download:',d.suggestedFilename());
 await page.locator('#language').selectOption('en');await page.locator('.navbar a[data-value="Résultats"]').click();await page.waitForTimeout(800);
-if(!/Segmented regression options/.test(await page.locator('.segment-options summary').innerText()))throw Error('Missing translation');
+if(!/Module options/.test(await page.locator('.segment-options summary').innerText()))throw Error('Missing translation');
 if(errors.length)throw Error(errors.join('\n'));console.log('OK');await b.close();})().catch(e=>{console.error(e);process.exit(1)});

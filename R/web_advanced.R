@@ -177,7 +177,7 @@ web_verdict_text <- function(verdict, structured, language = "en") {
 
 web_analyze_advanced <- function(data, conditions, windows, loss = "LAD", seed = 42L,
                                  segments = list(scale = "auto", mode = "auto", max_breaks = 2L, breaks = 2L, guesses = numeric()),
-                                 per_well_richard = TRUE) {
+                                 per_well_richard = TRUE, derivative = list(smoothing = "auto")) {
   base <- web_analyze(data, conditions, windows, loss, seed)
   losses <- list(LAD = least_absolute_deviation, OLS = ordinary_least_squares,
                  Huber = huber, Tukey = tukey_bisquare, Andrew = andrew, Jaeckel = jaeckel)
@@ -240,7 +240,12 @@ web_analyze_advanced <- function(data, conditions, windows, loss = "LAD", seed =
     }
   }
   base$data <- d
-  base$wells <- dplyr::bind_rows(wells)
+  deriv <- web_derivative_units(d, scales, derivative$smoothing %||% "auto")
+  base$derivatives <- list(curves = deriv$curves)
+  base$wells <- dplyr::bind_rows(c(wells, list(deriv$params)))
+  base$wells$plate <- web_well_plate(base$wells$well)
+  base$metadata <- web_metadata_table(conditions[intersect(names(conditions), unique(d$condition))])
+  base$settings$derivative <- list(smoothing = derivative$smoothing %||% "auto", method = "stats::smooth.spline")
   base$segments <- list(phases = dplyr::bind_rows(phases), curves = dplyr::bind_rows(curves),
     selection = dplyr::bind_rows(selection))
   base$comparison <- dplyr::bind_rows(comparison)
@@ -265,19 +270,32 @@ web_hedges_g <- function(a, b) {
 
 # n = wells. These are technical replicates unless the user groups independent
 # experiments: the tests then describe technical variability only.
+# replicates: "biological" averages the wells of each plate (experiment) first, so
+# n = number of independent experiments; "technical" uses wells directly; "auto"
+# picks biological as soon as a condition was measured on at least two plates.
 web_parameter_stats <- function(wells, signal, method, parameter, reference = NULL,
-                                mode = c("reference", "pairwise"), level = .95) {
-  mode <- match.arg(mode)
+                                mode = c("reference", "pairwise"), level = .95,
+                                replicates = c("auto", "biological", "technical")) {
+  mode <- match.arg(mode); replicates <- match.arg(replicates)
   d <- wells[wells$signal == signal & wells$method == method & wells$parameter == parameter & is.finite(wells$value), ]
   if (!nrow(d)) return(list(summary = data.frame(), tests = data.frame(), global = data.frame()))
+  d$plate <- web_well_plate(d$well)
+  plates_per_condition <- tapply(d$plate, d$condition, function(x) length(unique(x)))
+  if (replicates == "auto") replicates <- if (any(plates_per_condition >= 2)) "biological" else "technical"
+  wells_data <- d
+  if (replicates == "biological") {
+    d <- dplyr::summarise(dplyr::group_by(d, signal, method, parameter, condition, plate),
+      n_wells = dplyr::n(), value = mean(value), .groups = "drop")
+    d$well <- d$plate
+  } else d$n_wells <- 1L
   conds <- unique(d$condition)
   conds <- conds[gtools::mixedorder(conds)]
   summary <- dplyr::bind_rows(lapply(conds, function(cnd) {
     v <- d$value[d$condition == cnd]; n <- length(v); m <- mean(v)
     s <- if (n > 1) stats::sd(v) else NA_real_; se <- s / sqrt(n)
     h <- if (n > 1) stats::qt(1 - (1 - level) / 2, n - 1) * se else NA_real_
-    data.frame(condition = cnd, n = n, mean = m, sd = s, sem = se, ci_low = m - h, ci_high = m + h,
-      cv_percent = 100 * s / abs(m))
+    data.frame(condition = cnd, n = n, n_wells = sum(d$n_wells[d$condition == cnd]), mean = m, sd = s, sem = se,
+      ci_low = m - h, ci_high = m + h, cv_percent = 100 * s / abs(m))
   }))
   if (is.null(reference) || !reference %in% conds) reference <- conds[1]
   pairs <- if (mode == "reference") lapply(setdiff(conds, reference), function(x) c(reference, x)) else
@@ -304,17 +322,18 @@ web_parameter_stats <- function(wells, signal, method, parameter, reference = NU
     data.frame(test = c("Welch ANOVA", "Kruskal-Wallis"), p_value = c(w, kw))
   } else data.frame()
   list(summary = summary, tests = tests, global = global, reference = reference,
-       signal = signal, method = method, parameter = parameter, level = level, data = d)
+       signal = signal, method = method, parameter = parameter, level = level, data = d,
+       wells = wells_data, replicates = replicates)
 }
 
-web_stats_table <- function(result, reference = NULL, mode = "reference") {
+web_stats_table <- function(result, reference = NULL, mode = "reference", replicates = "auto") {
   w <- result$wells
   if (is.null(w) || !nrow(w)) return(data.frame())
   keys <- unique(w[c("signal", "method", "parameter")])
   dplyr::bind_rows(lapply(seq_len(nrow(keys)), function(i) {
-    s <- web_parameter_stats(w, keys$signal[i], keys$method[i], keys$parameter[i], reference, mode)
+    s <- web_parameter_stats(w, keys$signal[i], keys$method[i], keys$parameter[i], reference, mode, replicates = replicates)
     if (!nrow(s$tests)) return(NULL)
-    cbind(keys[i, ], s$tests, row.names = NULL)
+    cbind(keys[i, ], replicates = s$replicates, s$tests, row.names = NULL)
   }))
 }
 
@@ -344,28 +363,42 @@ web_segment_plot <- function(result, signal, conditions, language = "en", xlim =
   p
 }
 
-web_stats_plot <- function(stats, language = "en") {
+web_stats_plot <- function(stats, language = "en", metadata = NULL, facet = "") {
   fr <- identical(language, "fr")
   if (!nrow(stats$summary)) return(ggplot2::ggplot() + ggplot2::theme_void() +
     ggplot2::annotate("text", 0, 0, label = if (fr) "Aucune valeur pour ce paramètre." else "No values for this parameter."))
   lv <- stats$summary$condition
+  biological <- identical(stats$replicates, "biological")
   d <- stats$data; d$condition <- factor(d$condition, lv)
   s <- stats$summary; s$condition <- factor(s$condition, lv)
-  p <- ggplot2::ggplot(d, ggplot2::aes(condition, value, color = condition)) +
-    ggplot2::geom_errorbar(data = s, ggplot2::aes(y = NULL, ymin = ci_low, ymax = ci_high), width = .25, linewidth = .8, na.rm = TRUE) +
+  w <- stats$wells; w$condition <- factor(w$condition, lv)
+  t <- stats$tests
+  lab <- NULL
+  if (nrow(t) && all(t$group_1 == stats$reference)) {
+    top <- max(c(w$value, s$ci_high), na.rm = TRUE); span <- diff(range(c(w$value, s$ci_low, s$ci_high), na.rm = TRUE))
+    if (!is.finite(span) || span == 0) span <- abs(top) + 1
+    lab <- data.frame(condition = factor(t$group_2, lv), y = top + .08 * span, label = t$significance)
+  }
+  use_facet <- length(facet) && nzchar(facet) && !is.null(metadata) && facet %in% names(metadata)
+  if (use_facet) {
+    m <- metadata[c("condition", facet)]; names(m)[2] <- "facet"; m$condition <- factor(m$condition, lv)
+    d <- dplyr::left_join(d, m, by = "condition"); s <- dplyr::left_join(s, m, by = "condition")
+    w <- dplyr::left_join(w, m, by = "condition"); if (!is.null(lab)) lab <- dplyr::left_join(lab, m, by = "condition")
+  }
+  p <- ggplot2::ggplot(d, ggplot2::aes(condition, value, color = condition))
+  if (biological) p <- p + ggplot2::geom_jitter(data = w, width = .12, height = 0, size = 1.3, alpha = .3)
+  p <- p + ggplot2::geom_errorbar(data = s, ggplot2::aes(y = NULL, ymin = ci_low, ymax = ci_high), width = .25, linewidth = .8, na.rm = TRUE) +
     ggplot2::geom_point(data = s, ggplot2::aes(y = mean), shape = 95, size = 12) +
-    ggplot2::geom_jitter(width = .08, height = 0, size = 2.5, alpha = .8) +
+    ggplot2::geom_jitter(width = .06, height = 0, size = if (biological) 3.5 else 2.5, alpha = .85,
+      shape = if (biological) 18 else 16) +
     ggplot2::theme_minimal(base_size = 13) +
     ggplot2::theme(legend.position = "none", axis.text.x = ggplot2::element_text(angle = 30, hjust = 1)) +
     ggplot2::labs(x = NULL, y = paste(stats$method, "·", stats$parameter),
-      caption = if (fr) paste0("Points : puits · trait : moyenne · barres : IC ", 100 * stats$level, " % · étoiles : Welch vs ", stats$reference, " (Holm)")
-        else paste0("Dots: wells · bar: mean · error bars: ", 100 * stats$level, "% CI · stars: Welch vs ", stats$reference, " (Holm)"))
-  t <- stats$tests
-  if (nrow(t) && all(t$group_1 == stats$reference)) {
-    top <- max(c(d$value, s$ci_high), na.rm = TRUE); span <- diff(range(c(d$value, s$ci_low, s$ci_high), na.rm = TRUE))
-    if (!is.finite(span) || span == 0) span <- abs(top) + 1
-    lab <- data.frame(condition = factor(t$group_2, lv), y = top + .08 * span, label = t$significance)
-    p <- p + ggplot2::geom_text(data = lab, ggplot2::aes(y = y, label = label), color = "black", size = 5)
-  }
+      caption = if (fr) paste0(if (biological) "Losanges : moyenne par expérience (n = expériences) · petits points : puits" else "Points : puits (réplicats techniques)",
+        " · trait : moyenne · barres : IC ", 100 * stats$level, " % · étoiles : Welch vs ", stats$reference, " (Holm)")
+        else paste0(if (biological) "Diamonds: mean per experiment (n = experiments) · small dots: wells" else "Dots: wells (technical replicates)",
+        " · bar: mean · error bars: ", 100 * stats$level, "% CI · stars: Welch vs ", stats$reference, " (Holm)"))
+  if (!is.null(lab)) p <- p + ggplot2::geom_text(data = lab, ggplot2::aes(y = y, label = label), color = "black", size = 5)
+  if (use_facet) p <- p + ggplot2::facet_wrap(~facet, scales = "free_x")
   p
 }

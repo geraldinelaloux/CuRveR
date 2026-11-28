@@ -100,7 +100,7 @@ test_that("advanced pipeline keeps Richard results unchanged and is reproducible
   expect_identical(.Random.seed, state)
   expect_equal(adv$parameters, base$parameters)
   expect_equal(adv$data$fit, base$data$fit)
-  expect_setequal(unique(adv$wells$method), c("Richard", "Segmented"))
+  expect_setequal(unique(adv$wells$method), c("Richard", "Segmented", "Derivative"))
   expect_equal(nrow(adv$comparison), 2)
   expect_true(all(is.finite(adv$data$segment_fit)))
   again <- CuRveR:::web_analyze_advanced(d, cond, win, "LAD", 42L,
@@ -114,7 +114,7 @@ test_that("advanced pipeline keeps Richard results unchanged and is reproducible
   guided <- CuRveR:::web_analyze_advanced(d, cond, win, "LAD", 42L,
     list(scale = "linear", mode = "guided", guesses = c(300, 700)), per_well_richard = FALSE)
   expect_equal(unique(guided$comparison$breakpoints), 2L)
-  expect_equal(unique(guided$wells$method), "Segmented")
+  expect_setequal(unique(guided$wells$method), c("Segmented", "Derivative"))
   expect_error(CuRveR:::web_analyze_advanced(d, cond, win, "LAD", 42L, list(mode = "guided")), "Guided")
 })
 

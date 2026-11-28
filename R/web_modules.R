@@ -7,6 +7,8 @@ web_import_ui <- function(id) {
       shiny::selectInput(ns("mch"),"Feuille de signal facultative",choices=c("Aucun"=""),selectize=FALSE)),
     shiny::selectInput(ns("time"),"Colonne temps",choices=NULL),
     shiny::helpText("Les puits sont détectés automatiquement, sans les colonnes de température. Les temps Excel sont exprimés en minutes écoulées depuis la première mesure de chaque feuille."),
+    shiny::checkboxInput(ns("multi"),"Importer tous les fichiers chargés comme expériences indépendantes (réplicats biologiques)",FALSE),
+    shiny::helpText("Chaque fichier devient une plaque : ses puits sont nommés « fichier:puits » (ex. Exp2:C3). Les fichiers doivent avoir la même colonne temps et les mêmes noms de feuilles. Les mêmes positions sur chaque plaque forment une condition."),
     shiny::actionButton(ns("pair"),"Importer les données",class="btn-primary"),
     shiny::actionButton(ns("reset"),"Nouvelle analyse"),shiny::textOutput(ns("status")),
     shiny::conditionalPanel("output.excel === 'true' && input.mch && input.mch !== input.od",ns=ns,
@@ -63,6 +65,14 @@ web_import_server <- function(id) shiny::moduleServer(id,function(input,output,s
     d
   }
   well_columns <- function(d) names(d)[grepl("^[A-Za-z][0-9]+$",names(d))]
+  read_any <- function(f,sheet=NULL) {
+    ext <- tolower(tools::file_ext(f$name))
+    if (ext %in% c("xls","xlsx")) {
+      if (!sheet %in% readxl::excel_sheets(f$datapath)) stop(paste0("Feuille « ",sheet," » absente de ",f$name,"."))
+      readxl::read_excel(f$datapath,sheet=sheet)
+    } else if (ext=="csv") readr::read_csv(f$datapath,show_col_types=FALSE) else
+      readr::read_delim(f$datapath,delim=if(ext=="tsv") "\t" else NULL,show_col_types=FALSE)
+  }
   shiny::observeEvent(raw(),{
     columns <- names(raw())
     shiny::updateSelectInput(session,"time",choices=columns,selected=columns[1])
@@ -79,17 +89,29 @@ web_import_server <- function(id) shiny::moduleServer(id,function(input,output,s
   shiny::observeEvent(input$pair,{
     tryCatch({
       shiny::req(input$time)
-      od <- raw()
-      od_name <- if (excel()) input$od else file()$name
+      multi <- isTRUE(input$multi) && nrow(input$files) > 1
+      od_name <- if (excel()) input$od else if (multi) "OD" else file()$name
       sheet <- secondary_sheet()
+      if (!is.null(sheet) && sheet == od_name) stop("Choisissez deux feuilles distinctes.")
       prepare <- function(d,signal) {
         if (!input$time %in% names(d)) stop(paste("Colonne temps absente :",signal))
         web_prepare(elapsed_time(d,input$time),input$time,well_columns(d),signal)
       }
-      combined <- prepare(od,od_name)
-      if (!is.null(sheet)) {
-        if (sheet == od_name) stop("Choisissez deux feuilles distinctes.")
-        combined <- dplyr::bind_rows(combined,prepare(signal_raw(),sheet))
+      if (!multi) {
+        combined <- prepare(raw(),od_name)
+        if (!is.null(sheet)) combined <- dplyr::bind_rows(combined,prepare(signal_raw(),sheet))
+      } else {
+        # One plate per file: wells become "<plate>:<well>".
+        labels <- web_plate_label(input$files$name)
+        combined <- dplyr::bind_rows(lapply(seq_len(nrow(input$files)),function(k){
+          f <- input$files[k,]
+          if (excel() && !tolower(tools::file_ext(f$name)) %in% c("xls","xlsx")) stop("Ne mélangez pas Excel et CSV : tous les fichiers doivent avoir le même format.")
+          x <- prepare(read_any(f,input$od),od_name)
+          if (!is.null(sheet)) x <- dplyr::bind_rows(x,prepare(read_any(f,sheet),sheet))
+          x$well <- paste0(labels[k],":",x$well)
+          x
+        }))
+        shiny::showNotification(paste(length(labels),"expériences :",paste(labels,collapse=", ")))
       }
       attr(combined,"od_signal") <- od_name
       attr(combined,"fluorescence_signal") <- sheet
@@ -115,12 +137,23 @@ web_conditions_ui <- function(id) {
         choices=web_replicate_counts,selected=3,inline=TRUE),
       shiny::helpText("Changer ce nombre recrée les groupes par ligne et conserve le groupe blanc sélectionné."),
       shiny::selectInput(ns("global_blank"),"Groupe blanc commun",choices=c("Aucun"="")),
-      shiny::helpText("Le groupe blanc est exclu des ajustements. Sa moyenne est soustraite à chaque condition pour chaque signal.")),
+      shiny::helpText("Le groupe blanc est exclu des ajustements. Sa moyenne est soustraite à chaque condition pour chaque signal."),
+      shiny::radioButtons(ns("blank_mode"),"Correction du blanc",c("Moyenne du blanc (historique)"="mean","Point par point (même temps)"="timepoint","Minimum de chaque courbe"="min_curve","Aucune"="none"),selected="mean"),
+      shiny::helpText("Point par point : utile si le blanc dérive (condensation, évaporation, fluorescence du milieu). Minimum de chaque courbe : ne nécessite pas de puits blanc. Avec plusieurs expériences, le blanc est calculé plaque par plaque."),
+      shiny::selectizeInput(ns("reference"),"Souche(s) de référence pour la fluorescence",choices=NULL,multiple=TRUE),
+      shiny::selectInput(ns("match"),"Apparier la référence par",choices=c("Aucun"="")),
+      shiny::helpText("La référence (ex. souche parentale non fluorescente) est soustraite point par point des signaux autres que l’OD, après le blanc, plaque par plaque. Avec un appariement, chaque condition utilise la référence ayant la même valeur de métadonnée (ex. même traitement).")),
     shiny::tagList(shiny::selectInput(ns("selected"),"Condition",NULL),shiny::textInput(ns("name"),"Nom",""),
     shiny::selectizeInput(ns("reps"),"Réplicats",NULL,multiple=TRUE),
+    shiny::textInput(ns("meta"),"Métadonnées (clé=valeur ; …)","",placeholder="strain=wt; treatment_mM=25"),
     shiny::helpText("Renommez le groupe et ajustez ses puits, puis enregistrez. Un puits ajouté est déplacé depuis son ancien groupe."),
     shiny::actionButton(ns("save"),"Enregistrer / renommer",class="btn-primary"),shiny::actionButton(ns("new"),"Nouvelle condition"),
-    shiny::actionButton(ns("delete"),"Supprimer"),shiny::fileInput(ns("yaml"),"Importer une configuration YAML",accept=c(".yml",".yaml")),
+    shiny::actionButton(ns("delete"),"Supprimer"),
+    shiny::div(style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;margin-top:12px;",
+      shiny::fileInput(ns("layout"),"Importer un plan de plaque (CSV)",accept=".csv"),
+      shiny::downloadButton(ns("layout_template"),"Modèle de plan de plaque (CSV)")),
+    shiny::helpText("Plan de plaque : colonnes well et condition, plate facultative, toute autre colonne devient une métadonnée (strain, traitement…). Sans colonne plate, une position s’applique à toutes les expériences. Une condition nommée Blank devient le blanc commun."),
+    shiny::fileInput(ns("yaml"),"Importer une configuration YAML",accept=c(".yml",".yaml")),
     shiny::downloadButton(ns("download"),"Exporter YAML"),shiny::tableOutput(ns("summary"))))
 }
 web_conditions_server <- function(id,data) shiny::moduleServer(id,function(input,output,session){
@@ -130,7 +163,10 @@ web_conditions_server <- function(id,data) shiny::moduleServer(id,function(input
   replicate_count <- shiny::reactiveVal(3L)
   effective <- shiny::reactive({
     blank <- conditions()[[blank_name()]]
-    web_apply_global_blank(conditions(),blank$replicates %||% character())
+    out <- web_apply_global_blank(conditions(),blank$replicates %||% character())
+    attr(out,"correction") <- list(mode=input$blank_mode %||% "mean",
+      reference=intersect(input$reference %||% character(),names(out)),match=input$match %||% "")
+    out
   })
   replace_groups <- function(groups,blank="") {
     selection(if (length(groups)) names(groups)[1] else "")
@@ -166,6 +202,12 @@ web_conditions_server <- function(id,data) shiny::moduleServer(id,function(input
     group<-conditions()[[selected]]
     shiny::updateTextInput(session,"name",value=selected)
     shiny::updateSelectizeInput(session,"reps",selected=group$replicates %||% character())
+    shiny::updateTextInput(session,"meta",value=web_format_metadata(group$metadata))
+    candidates<-setdiff(names,blank_name())
+    shiny::updateSelectizeInput(session,"reference",choices=candidates,selected=intersect(shiny::isolate(input$reference),candidates))
+    keys<-unique(unlist(lapply(conditions(),function(g)names(g$metadata))))
+    current<-shiny::isolate(input$match)
+    shiny::updateSelectInput(session,"match",choices=c("Aucun"="",stats::setNames(keys,keys)),selected=if(!is.null(current)&&current %in% keys)current else "")
   })
   shiny::observeEvent(input$global_blank,{
     if(input$global_blank=="" || input$global_blank %in% names(conditions())) blank_name(input$global_blank)
@@ -175,14 +217,16 @@ web_conditions_server <- function(id,data) shiny::moduleServer(id,function(input
     group<-conditions()[[input$selected]]
     shiny::updateTextInput(session,"name",value=input$selected)
     shiny::updateSelectizeInput(session,"reps",selected=group$replicates %||% character())
+    shiny::updateTextInput(session,"meta",value=web_format_metadata(group$metadata))
   })
   shiny::observeEvent(input$new,{
     selection("");shiny::updateSelectInput(session,"selected",selected="")
     shiny::updateTextInput(session,"name",value="");shiny::updateSelectizeInput(session,"reps",selected=character())
+    shiny::updateTextInput(session,"meta",value="")
   })
   shiny::observeEvent(input$save,{
     tryCatch({
-      edit<-web_edit_group(conditions(),input$selected,trimws(input$name),input$reps,blank_name(),unique(data()$well))
+      edit<-web_edit_group(conditions(),input$selected,trimws(input$name),input$reps,blank_name(),unique(data()$well),web_parse_metadata(input$meta))
       selection(trimws(input$name));blank_name(edit$blank);conditions(edit$groups)
     },error=function(e)shiny::showNotification(conditionMessage(e),type="error"))
   })
@@ -197,13 +241,27 @@ web_conditions_server <- function(id,data) shiny::moduleServer(id,function(input
       selection(names(config$groups)[1]);blank_name(config$blank);conditions(config$groups)
     },error=function(e)shiny::showNotification(conditionMessage(e),type="error"))
   })
+  shiny::observeEvent(input$layout,{
+    tryCatch({
+      layout<-readr::read_csv(input$layout$datapath,col_types=readr::cols(.default=readr::col_character()),show_col_types=FALSE)
+      config<-web_read_layout(as.data.frame(layout),unique(data()$well))
+      selection(names(config$groups)[1]);blank_name(config$blank);conditions(config$groups)
+      shiny::showNotification(paste(length(config$groups),"conditions importées depuis le plan de plaque."))
+    },error=function(e)shiny::showNotification(conditionMessage(e),type="error",duration=NULL))
+  })
+  output$layout_template<-shiny::downloadHandler(filename=function()"plate_layout.csv",content=function(file){
+    readr::write_csv(web_layout_template(conditions(),unique(data()$well)),file,na="")
+  })
   output$download<-shiny::downloadHandler(filename=function()"conditions.yaml",content=function(file){
     yaml::write_yaml(list(version=2,blank=blank_name(),groups=conditions()),file)
   })
   output$summary<-shiny::renderTable({
     groups<-conditions();if(!length(groups))return(NULL)
     data.frame(Condition=names(groups),Replicates=vapply(groups,function(g)paste(g$replicates,collapse=", "),""),
-      Blank=ifelse(names(groups)==blank_name(),"✓",""))
+      Experiments=vapply(groups,function(g)length(unique(web_well_plate(g$replicates))),1L),
+      Metadata=vapply(groups,function(g)web_format_metadata(g$metadata),""),
+      Blank=ifelse(names(groups)==blank_name(),"✓",""),
+      Reference=ifelse(names(groups) %in% (input$reference %||% character()),"✓",""))
   })
   effective
 })
@@ -264,7 +322,7 @@ web_windows_server <- function(id,data,conditions=NULL) shiny::moduleServer(id,f
   })
   output$plot<-shiny::renderPlot({shiny::req(data(),windows(),input$signal,input$well)
     d<-data()
-    if(!is.null(conditions)) d<-web_blank_correct(d,attr(conditions(),"global_blank"),windows())
+    if(!is.null(conditions)) d<-web_blank_correct(d,attr(conditions(),"global_blank"),windows(),attr(conditions(),"correction")$mode %||% "mean")
     d<-d[d$signal==input$signal & d$well==input$well,]
     saved<-windows();saved<-saved[saved$signal==input$signal & saved$well==input$well,]
     ggplot2::ggplot(d,ggplot2::aes(Time,value))+
